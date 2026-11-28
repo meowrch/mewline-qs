@@ -87,7 +87,7 @@ ShellRoot {
     }
 
     Loader {
-        active: DesktopModeService.supported
+        active: DesktopModeService.available
 
         sourceComponent: GlobalShortcut {
             appid: "mewline"

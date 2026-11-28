@@ -12,8 +12,9 @@ Singleton {
     readonly property bool supported: CompositorService.isHyprland && instance !== "" && Hyprland.usingLua
     readonly property string statePath: supported && runtimeDir !== "" ? `${runtimeDir}/hypr/${instance}/mewline-desktop-state` : ""
     readonly property string parkingWorkspace: "special:mewline-minimized"
-    readonly property string controller: 'assert(MewlineDesktop, "Meowrch desktop integration not loaded")'
-    readonly property bool modeActive: supported && ledgerEnabled && controllerPresent
+    readonly property string controller: 'assert(MewlineDesktop, "Hyprland desktop integration not loaded")'
+    readonly property bool available: supported && controllerPresent
+    readonly property bool modeActive: available && ledgerEnabled
     readonly property bool busy: action.running
     readonly property string activeStableId: {
         if (activeAddress === "")
@@ -135,13 +136,13 @@ Singleton {
     }
 
     function startControllerCheck(): void {
-        if (!supported || !ledgerEnabled || controllerCheck.running)
+        if (!supported || controllerCheck.running)
             return;
         controllerCheck.revision = controllerRevision;
         controllerCheck.running = true;
     }
 
-    onLedgerEnabledChanged: verifyController()
+    Component.onCompleted: Qt.callLater(verifyController)
     onModeActiveChanged: {
         refreshModel();
         if (modeActive) {
@@ -158,6 +159,7 @@ Singleton {
     onSupportedChanged: {
         if (!supported)
             readLedger("");
+        Qt.callLater(verifyController);
     }
 
     FileView {
@@ -175,7 +177,7 @@ Singleton {
     Timer {
         interval: 1200
         repeat: true
-        running: root.statePath !== ""
+        running: root.available
         onTriggered: ledger.reload()
     }
 
@@ -222,13 +224,27 @@ Singleton {
         id: controllerCheck
 
         property int revision: -1
-        command: ["hyprctl", "eval", `local desktop = ${root.controller}; assert(type(desktop.activate) == "function", "Meowrch desktop integration is incomplete")`]
+        // Existing sessions can still have the first controller loaded. Only
+        // accept that unversioned API alongside its exact stable-ID plugin.
+        command: ["hyprctl", "eval", `
+            local d = ${root.controller}
+            for _,k in ipairs({"toggle", "set_enabled", "activate", "minimize", "maximize", "close"}) do
+                assert(type(d[k]) == "function", "Incomplete desktop controller")
+            end
+            if d.api_version ~= nil then
+                assert(d.api_version == 1 and type(d.ready) == "function" and d.ready(), "Incompatible desktop integration")
+            else
+                for _,p in ipairs(hl.get_loaded_plugins()) do
+                    if p.name == "hyprbars" and p.version == "1.0-meowrch" then return end
+                end
+                error("No compatible titlebar plugin")
+            end`]
         onExited: (code, status) => {
             if (revision !== root.controllerRevision) {
                 Qt.callLater(root.startControllerCheck);
                 return;
             }
-            root.controllerPresent = root.ledgerEnabled && status === 0 && code === 0 && checkOutput.text.trim() === "ok";
+            root.controllerPresent = root.supported && status === 0 && code === 0 && checkOutput.text.trim() === "ok";
         }
         stdout: StdioCollector { id: checkOutput }
     }
@@ -281,9 +297,9 @@ Singleton {
             if (status !== 0 || code !== 0 || err !== "" || (out !== "" && out !== "ok")) {
                 // Lua's prefix repeats the command source; keep only its diagnostic.
                 const detail = (err || out).replace(/^error:\s*\[string .*?\]:\d+:\s*/, "").split("\n")[0];
-                if (detail.includes("Meowrch desktop integration not loaded")) {
+                if (detail.includes("Hyprland desktop integration not loaded")) {
                     root.controllerPresent = false;
-                    root.reportError("Meowrch desktop integration is not loaded. Check Hyprland's Lua configuration.");
+                    root.reportError("Load the optional Mewline desktop controller in your Hyprland Lua configuration.");
                 } else {
                     root.reportError(detail || `hyprctl eval failed (exit ${code})`);
                 }

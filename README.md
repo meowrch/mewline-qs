@@ -73,6 +73,8 @@
 | **Emoji** | searchable emoji picker, click to copy | Super + Alt + . |
 | **Settings** | full shell configuration app | Super + Alt + O |
 
+**Mouse controls:** Click **Menu → Quick access** in the top bar for Applications, Clipboard, Emoji, Wallpaper, or Pawlette. In Desktop Mode, the **Applications** button at the start of the dock stays visible even when no windows are open.
+
 > [!NOTE]
 > Yes-yes — **all of this is one utility**. \
 > Instead of configuring Waybar + Rofi + Dunst + network-manager-applet + a clipboard manager —
@@ -116,6 +118,8 @@ quickshell -p config/quickshell
 > **bspwm users**: the autostart module `config/bspwm/default/quickshell.sh` tags the shell
 > windows and keeps them alive — source it from your `bspwmrc`. The keyboard handover for
 > menus (Esc, arrows) depends on those tags.
+
+**Hyprland Desktop Mode (optional):** For floating windows with title bars and a dock, follow the [standalone setup guide](docs/hyprland-desktop-mode.md). It covers the pinned plugin build, Lua config, and how to run the shell and controller from the same checkout. Meowrch dotfiles are not required.
 
 ### ⚙️ Dependencies
 

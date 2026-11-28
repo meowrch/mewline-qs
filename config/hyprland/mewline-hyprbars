@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Build or explicitly load Meowrch's ABI-pinned Hyprbars, as the desktop user."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = "https://github.com/hyprwm/hyprland-plugins.git"
+SOURCE_COMMIT = "d2427d4d15b36df40468f5a58bbd67cdba19835d"
+HYPRLAND_COMMIT = "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947"
+HYPRLAND_VERSION = "0.57.2"
+ABI = f"{HYPRLAND_COMMIT}_aq_0.16_hu_0.14_hg_0.6_hc_0.1_hlg_0.6"
+PLUGIN_NAME = "hyprbars"
+PLUGIN_VERSION = "1.1-mewline"
+LEGACY_VERSION = "1.0-meowrch"
+
+# Omit the trailing space on empty context lines in the embedded unified diff.
+PATCH = r'''diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
+index e57f77b..c2861d9 100644
+--- a/hyprbars/barDeco.cpp
++++ b/hyprbars/barDeco.cpp
+@@ -29,6 +29,9 @@
+ #include "BarPassElement.hpp"
+
+ #include <climits>
++#include <linux/input-event-codes.h>
++#include <format>
++#include <string_view>
+
+ using namespace Render::GL;
+
+@@ -125,20 +128,29 @@ bool CHyprBar::inputIsValid() {
+ }
+
+ void CHyprBar::onMouseButton(Event::SCallbackInfo& info, IPointer::SButtonEvent e) {
+-    if (!inputIsValid())
++    if (e.button != BTN_LEFT || m_bTouchEv)
+         return;
+
+-    if (e.state != WL_POINTER_BUTTON_STATE_PRESSED) {
+-        handleUpEvent(info);
++    // An accepted press owns its release, including over a panel or another window.
++    if (e.state == WL_POINTER_BUTTON_STATE_RELEASED) {
++        if (m_bCancelledDown)
++            handleUpEvent(info);
+         return;
+     }
+
++    if (!inputIsValid() || g_layoutManager->dragController()->target())
++        return;
++
+     handleDownEvent(info, std::nullopt);
++    if (m_bDragPending) {
++        m_pressPoint = g_pInputManager->getMouseCoordsInternal();
++        m_beforeDrag = m_pWindow.lock()->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
++    }
+ }
+
+ void CHyprBar::onTouchDown(Event::SCallbackInfo& info, ITouch::SDownEvent e) {
+     // Don't do anything if you're already grabbed a window with another finger
+-    if (!inputIsValid() || e.touchID != 0)
++    if (m_bCancelledDown || !inputIsValid() || e.touchID != 0)
+         return;
+
+     handleDownEvent(info, e);
+@@ -190,6 +202,18 @@ void CHyprBar::onTouchMove(Event::SCallbackInfo& info, ITouch::SMotionEvent e) {
+     }
+ }
+
++static void spawnForWindow(const std::string& command, const PHLWINDOWREF& m_pWindow) {
++    constexpr std::string_view TOKEN = "{window_id}";
++    auto position = command.find(TOKEN);
++    if (position == std::string::npos)
++        return (void)Config::Supplementary::executor()->spawn(command);
++
++    const auto id = std::format("{:x}", m_pWindow.lock()->metadata().stableID());
++    auto expanded = command;
++    for (; position != std::string::npos; position = expanded.find(TOKEN, position + id.size()))
++        expanded.replace(position, TOKEN.size(), id);
++    Config::Supplementary::executor()->spawn(expanded);
++}
+ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch::SDownEvent> touchEvent) {
+     m_bTouchEv = touchEvent.has_value();
+     if (m_bTouchEv)
+@@ -252,7 +276,7 @@ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch:
+
+     if (!ON_DOUBLE_CLICK.empty() &&
+         std::chrono::duration_cast<std::chrono::milliseconds>(Time::steadyNow() - m_lastMouseDown).count() < 400 /* Arbitrary delay I found suitable */) {
+-        Config::Supplementary::executor()->spawn(ON_DOUBLE_CLICK);
++        spawnForWindow(ON_DOUBLE_CLICK, m_pWindow);
+         m_bDragPending = false;
+     } else {
+         m_lastMouseDown = Time::steadyNow();
+@@ -261,17 +285,27 @@ void CHyprBar::handleDownEvent(Event::SCallbackInfo& info, std::optional<ITouch:
+ }
+
+ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+-    if (m_pWindow.lock() != Desktop::focusState()->window())
+-        return;
+-
+     if (m_bCancelledDown)
+         info.cancelled = true;
+
+     m_bCancelledDown = false;
+
+     if (m_bDraggingThis) {
+-        g_layoutManager->endDragTarget();
++        const auto window = m_pWindow.lock();
++        const auto& drag = g_layoutManager->dragController();
++        const bool ownsMove = validMapped(window) && drag->target() == window->layoutTarget() && drag->mode() == MBIND_MOVE;
++        const auto release = g_pInputManager->getMouseCoordsInternal();
++        const bool snap = ownsMove && !m_bTouchEv && drag->dragThresholdReached() && release.distanceSq(m_pressPoint) >= 16;
++        const bool ended = ownsMove && g_layoutManager->endDragTarget();
+         m_bDraggingThis = false;
++        if (snap && ended && g_pGlobalState->config.enabled->value()) {
++            const auto ext = window->getFullWindowReservedArea(); // border and sticky decorations, not shadows
++            // Numeric geometry and compositor-issued hex ID only. Run in this instance, not via focus or an async shell.
++            HyprlandAPI::invokeHyprctlCommand("eval", std::format(
++                "if MewlineDesktop and MewlineDesktop.snap then MewlineDesktop.snap('{:x}',{},{},{},{},{},{},{},{},{},{}) end",
++                window->metadata().stableID(), release.x, release.y, ext.topLeft.x, ext.topLeft.y, ext.bottomRight.x, ext.bottomRight.y,
++                m_beforeDrag.x, m_beforeDrag.y, m_beforeDrag.w, m_beforeDrag.h));
++        }
+         if (m_bTouchEv)
+             (void)Config::Actions::floatWindow(Config::Actions::eTogglableAction::TOGGLE_ACTION_DISABLE);
+
+@@ -300,7 +334,7 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+
+         if (VECINRECT(COORDS, currentPos.x, currentPos.y, currentPos.x + b.size + barButtonPadding, currentPos.y + b.size)) {
+             // hit on close
+-            Config::Supplementary::executor()->spawn(b.cmd);
++            spawnForWindow(b.cmd, m_pWindow);
+             return true;
+         }
+
+diff --git a/hyprbars/barDeco.hpp b/hyprbars/barDeco.hpp
+index d0d54d5..a7b14d6 100644
+--- a/hyprbars/barDeco.hpp
++++ b/hyprbars/barDeco.hpp
+@@ -74,7 +74,7 @@ class CHyprBar : public IHyprWindowDecoration {
+     std::optional<CHyprColor>  m_bForcedTitleColor;
+     std::optional<std::string> m_forcedTitle;
+
+-    Time::steady_tp            m_lastMouseDown = Time::steadyNow();
++    Time::steady_tp            m_lastMouseDown = {};
+
+     PHLANIMVAR<CHyprColor>     m_cRealBarColor;
+
+@@ -110,6 +110,8 @@ class CHyprBar : public IHyprWindowDecoration {
+     std::string         m_szLastTitle;
+     int                 m_iLastScaledTextSize = 0;
+
++    Vector2D            m_pressPoint;
++    CBox                m_beforeDrag;
+     bool                m_bDraggingThis  = false;
+     bool                m_bTouchEv       = false;
+     bool                m_bDragPending   = false;
+diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
+index 3d88b57..7ee7dc7 100644
+--- a/hyprbars/main.cpp
++++ b/hyprbars/main.cpp
+@@ -233,7 +233,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+
+     HyprlandAPI::reloadConfig();
+
+-    return {"hyprbars", "A plugin to add title bars to windows.", "Vaxry", "1.0"};
++    return {"hyprbars", "A plugin to add title bars to windows.", "Vaxry", "1.1-mewline"};
+ }
+
+ APICALL EXPORT void PLUGIN_EXIT() {
+'''.replace("\n\n", "\n \n")
+
+
+def command(*args, cwd=None, stdin=None, timeout=30):
+    result = subprocess.run(
+        args, cwd=cwd, input=stdin, capture_output=True, text=True, timeout=timeout
+    )
+    if result.returncode:
+        details = "\n".join(s.strip() for s in (result.stdout, result.stderr) if s.strip())
+        raise RuntimeError(f"{' '.join(args)} exited with {result.returncode}: {details}")
+    return result.stdout.strip()
+
+
+def require_abi(info, label):
+    if not isinstance(info, dict):
+        raise RuntimeError(f"invalid {label} Hyprland version response")
+    if info.get("commit") != HYPRLAND_COMMIT or info.get("abiHash") != ABI or info.get("dirty") is not False:
+        raise RuntimeError(
+            f"unsupported {label} Hyprland (commit {info.get('commit')}, "
+            f"ABI {info.get('abiHash')}, dirty={info.get('dirty')}); expected clean {ABI}"
+        )
+
+
+def check_headers():
+    if command("pkg-config", "--modversion", "hyprland") != HYPRLAND_VERSION:
+        raise RuntimeError(f"expected Hyprland {HYPRLAND_VERSION} development headers")
+    # Ask the compiler, not a distro package manager or an assumed /usr/include layout.
+    flags = shlex.split(command("pkg-config", "--cflags", "hyprland"))
+    macros = command(*shlex.split(os.environ.get("CXX") or "g++"), *flags, "-dM", "-E", "-x", "c++", "-",
+                     stdin="#include <hyprland/src/version.h>\n")
+    versions = dict(re.findall(r'^#define\s+(\w+)\s+"([^"]+)"', macros, re.M))
+    # Match __hyprland_api_get_client_hash() in Hyprland's PluginAPI.hpp.
+    abi = versions.get("GIT_COMMIT_HASH", "")
+    for key, name in (
+        ("aq", "AQUAMARINE"), ("hu", "HYPRUTILS"), ("hg", "HYPRGRAPHICS"),
+        ("hc", "HYPRCURSOR"), ("hlg", "HYPRLANG"),
+    ):
+        abi += f"_{key}_{versions.get(name + '_VERSION', '').rsplit('.', 1)[0]}"
+    if abi != ABI or versions.get("GIT_DIRTY") != "clean":
+        raise RuntimeError(f"Hyprland header ABI does not match {ABI}")
+
+
+def digest(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def manifest_for(artifact, version=PLUGIN_VERSION):
+    return {
+        "abi": ABI,
+        "hyprland_commit": HYPRLAND_COMMIT,
+        "source_commit": SOURCE_COMMIT,
+        "plugin_version": version,
+        "artifact": f"{ABI}/hyprbars.so",
+        "sha256": digest(artifact),
+    }
+
+
+def lua_cflags():
+    # Hyprland 0.57.2 embeds Lua 5.5; never compile against a distro's default 5.4.
+    for name in ("lua55", "lua5.5", "lua-55", "lua-5.5", "lua"):
+        if subprocess.run(["pkg-config", "--exists", f"{name} >= 5.5", f"{name} < 5.6"]).returncode == 0:
+            return command("pkg-config", "--cflags", name)
+    raise RuntimeError("Lua 5.5 development headers and pkg-config metadata are required")
+
+
+def build(cache):
+    require_abi(json.loads(command("Hyprland", "--version-json")), "installed")
+    check_headers()
+    with tempfile.TemporaryDirectory(prefix="meowrch-hyprbars-") as temporary:
+        source = Path(temporary)
+        command("git", "init", "--quiet", cwd=source)
+        command("git", "fetch", "--quiet", "--depth=1", REPO, SOURCE_COMMIT, cwd=source, timeout=120)
+        command("git", "checkout", "--quiet", "--detach", "FETCH_HEAD", cwd=source)
+        if command("git", "rev-parse", "HEAD", cwd=source) != SOURCE_COMMIT:
+            raise RuntimeError("unexpected Hyprland-plugins checkout")
+        command("git", "apply", "-", cwd=source, stdin=PATCH)
+        # The upstream Makefile assumes lua.h is on the default include path (Arch).
+        lua_flags = lua_cflags()
+        command("make", "-C", str(source / "hyprbars"),
+                "INCLUDES=" + command("pkg-config", "--cflags", "pixman-1", "libdrm", "hyprland", "libinput",
+                                      "libudev", "wayland-server", "xkbcommon") + " " + lua_flags, timeout=600)
+        require_abi(json.loads(command("Hyprland", "--version-json")), "installed")
+        check_headers()
+        built = source / "hyprbars/hyprbars.so"
+        if not built.is_file() or built.stat().st_size == 0:
+            raise RuntimeError("Hyprbars build did not produce a shared object")
+        artifact = cache / ABI / "hyprbars.so"
+        artifact.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".stage-", dir=cache) as staging:
+            staged = Path(staging)
+            manifest = staged / "manifest.json"
+            manifest.write_text(json.dumps(manifest_for(built), indent=2) + "\n")
+            shutil.copyfile(built, staged / "hyprbars.so")
+            (staged / "hyprbars.so").replace(artifact)
+            manifest.replace(cache / "manifest.json")
+    print(artifact)
+
+
+def load(cache, if_present):
+    manifest_path = cache / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text())
+    except FileNotFoundError:
+        if if_present and not any(cache.glob("*/hyprbars.so")):
+            return
+        raise RuntimeError(f"no Hyprbars manifest at {manifest_path}; run 'mewline-hyprbars build'") from None
+    if not isinstance(manifest, dict) or manifest.get("abi") != ABI:
+        raise RuntimeError(f"staged Hyprbars ABI does not match {ABI}")
+    artifact = cache / ABI / "hyprbars.so"
+    version = manifest.get("plugin_version")
+    if version not in (PLUGIN_VERSION, LEGACY_VERSION) or not artifact.is_file() or manifest != manifest_for(artifact, version):
+        raise RuntimeError(f"invalid staged Hyprbars at {artifact}; run 'mewline-hyprbars build'")
+
+    require_abi(json.loads(command("Hyprland", "--version-json")), "installed")
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not signature:
+        raise RuntimeError("no Hyprland session (HYPRLAND_INSTANCE_SIGNATURE is unset)")
+    ctl = ("hyprctl", "-i", signature)
+    require_abi(json.loads(command(*ctl, "-j", "version")), "running")
+    plugins = json.loads(command(*ctl, "-j", "plugin", "list"))
+    if not isinstance(plugins, list) or any(not isinstance(plugin, dict) for plugin in plugins):
+        raise RuntimeError("invalid Hyprland plugin list response")
+    hyprbars = [plugin for plugin in plugins if plugin.get("name") == PLUGIN_NAME]
+    if hyprbars:
+        if len(hyprbars) == 1 and hyprbars[0].get("version") == version:
+            return
+        raise RuntimeError("a different Hyprbars is already loaded; refusing to load a second copy")
+    if any(char.isspace() for char in str(artifact)):
+        raise RuntimeError(f"Hyprland 0.57.2 cannot load plugin paths with whitespace: {artifact}")
+    reply = command(*ctl, "plugin", "load", str(artifact))
+    if reply != "ok":
+        raise RuntimeError(f"Hyprland did not load {artifact}: {reply}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    subcommands = parser.add_subparsers(dest="action", required=True)
+    subcommands.add_parser("build", help="build and stage the pinned plugin without loading it")
+    load_parser = subcommands.add_parser("load", help="load a staged plugin into the current session")
+    load_parser.add_argument("--if-present", action="store_true", help="skip if no plugin is staged")
+    args = parser.parse_args()
+    try:
+        if os.geteuid() == 0:
+            raise RuntimeError("run as your desktop user, without sudo")
+        cache_home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        if not cache_home.is_absolute():
+            cache_home = Path.home() / ".cache"  # XDG paths must be absolute
+        cache = cache_home / "meowrch/hyprbars"
+        if args.action == "build":
+            build(cache)
+        else:
+            load(cache, args.if_present)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"mewline-hyprbars: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

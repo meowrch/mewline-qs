@@ -111,7 +111,7 @@ Rectangle {
         Rectangle {
             id: desktopButton
 
-            visible: DesktopModeService.supported
+            visible: DesktopModeService.available
             implicitHeight: SettingsService.barWidgetHeight
             implicitWidth: desktopLabel.implicitWidth + 2 * Constants.sizeXs
             Layout.alignment: Qt.AlignVCenter
