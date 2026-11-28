@@ -26,13 +26,11 @@ PanelWindow {
     property int bezelSize: Constants.sizeXs
     property bool hasFullscreen: CompositorService.hasFullscreen
     property real fsTransitionProg: hasFullscreen ? 0 : 1
-    readonly property bool showDock: isConvexMode && !hasFullscreen && DesktopModeService.modeActive && DesktopModeService.windows.count > 0
-    // Wayland: only the drawer menus (focus widgets) claim the keyboard
-    // here — attached menus are handled by the BarOverlayWindow proxy.
-    // X11: this window hosts ALL convex menus, so any open menu makes it
-    // the keyboard owner (dock windows never receive keys from a keybind
-    // without an explicit activation).
-    readonly property bool waylandNeedsFocus: root.isConvexMode && AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen
+    readonly property bool showDock: isConvexMode && !hasFullscreen && DesktopModeService.modeActive
+    // The dashboard and drawers own their keyboard on the same surface as
+    // their clickable content. Other attached menus keep the existing proxy.
+    readonly property bool dashboardOpen: AppState.isWidgetOpen("dashboard")
+    readonly property bool waylandNeedsFocus: root.isConvexMode && (dashboardOpen || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
     readonly property bool needsFocus: CompositorService.isX11 ? (root.isConvexMode && !DisplayProfileService.gameModeActive && AppState.barMenuOpen) : root.waylandNeedsFocus
 
     function triggerStyleSwitch() {
@@ -40,12 +38,15 @@ PanelWindow {
     }
 
     exclusionMode: ExclusionMode.Ignore
-    focusable: needsFocus
     color: "transparent"
-    // The keyboard claim of the drawer host: Exclusive through the layer
-    // shell on Wayland (re-asserted after the focusable write lands, see
-    // ConvexBottomHost), an explicit X11 activation (xdotool SetInputFocus)
-    // on bspwm, plus capture/restore of the previously focused node.
+    // Keep the existing X11 activation path; on Wayland only the layer-shell
+    // keyboardFocus property should be written (focusable would overwrite it).
+    Binding {
+        target: root
+        property: "focusable"
+        when: CompositorService.isX11
+        value: root.needsFocus
+    }
     onNeedsFocusChanged: {
         if (CompositorService.isX11) {
             if (root.needsFocus) {
@@ -54,21 +55,17 @@ PanelWindow {
             } else {
                 CompositorService.restoreFocus();
             }
-        } else {
-            Qt.callLater(root.updateWaylandKeyboardFocus);
         }
     }
 
-    function updateWaylandKeyboardFocus() {
-        const win = root.QsWindow.window;
-        if (!win)
-            return ;
-
-        const layershell = win.WlrLayershell;
-        if (!layershell)
-            return ;
-
-        layershell.keyboardFocus = root.needsFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None;
+    // Keep the existing exclusive focus for searchable drawers. For the
+    // dashboard, Hyprland's grab is sufficient with OnDemand; niri needs
+    // Exclusive to receive Escape without another click inside the menu.
+    readonly property int waylandKeyboardFocus: !waylandNeedsFocus ? WlrKeyboardFocus.None : (CompositorService.isHyprland && !AppState.isFocusWidgetOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+    Binding {
+        target: CompositorService.isWayland ? root.WlrLayershell : null
+        property: "keyboardFocus"
+        value: root.waylandKeyboardFocus
     }
 
     Timer {
@@ -91,15 +88,11 @@ PanelWindow {
         });
     }
 
-    // X11: Escape closes whatever bar menu / drawer is open. The window owns
-    // the X keyboard while a menu is open (needsFocus → explicit activation),
-    // and a window-level Shortcut catches Escape regardless of which item
-    // holds Qt focus — the per-host Keys handlers only receive it after a
-    // click focuses them. On Wayland BarOverlayWindow registers a compositor
-    // Escape bind instead, so this stays X11-only.
+    // Window-level Escape works without requiring a row or text field to
+    // take Qt focus first. Other Wayland menus retain their existing handler.
     Shortcut {
         sequence: "Escape"
-        enabled: CompositorService.isX11 && root.isConvexMode && AppState.barMenuOpen
+        enabled: root.isConvexMode && (CompositorService.isX11 ? AppState.barMenuOpen : root.dashboardOpen)
         onActivated: AppState.closeAllWidgets()
     }
     onVisibleChanged: {
@@ -148,10 +141,13 @@ PanelWindow {
         sourceComponent: HyprlandFocusGrab {
             id: surfaceFocusGrab
 
-            active: root.focusable
+            active: root.waylandNeedsFocus
             windows: [root]
             onCleared: {
-                slurpCheckProcess.running = true;
+                if (root.dashboardOpen)
+                    AppState.closeWidget("dashboard");
+                else
+                    slurpCheckProcess.running = true;
             }
         }
 

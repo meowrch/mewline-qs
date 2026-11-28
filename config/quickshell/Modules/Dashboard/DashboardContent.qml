@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.Core
 import qs.Core.Components
+import qs.Core.Services
 
 GridLayout {
     id: root
@@ -24,7 +25,52 @@ GridLayout {
         Layout.preferredWidth: root.isVertical ? -1 : meowrchInfoCard.implicitWidth
         Layout.fillHeight: !root.isVertical
         implicitWidth: meowrchInfoCard.implicitWidth
-        implicitHeight: meowrchInfoCard.implicitHeight
+        implicitHeight: meowrchInfoCard.implicitHeight + (quickAccess.visible ? quickAccess.implicitHeight + spacing : 0)
+
+        ColumnLayout {
+            id: quickAccess
+
+            visible: root.isVertical
+            Layout.fillWidth: true
+            spacing: Constants.size2Xs
+
+            ThemedText {
+                text: qsTr("Quick access")
+                font.bold: true
+                customSize: Constants.sizeLg
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: Constants.sizeXs
+                rowSpacing: Constants.size2Xs
+
+                Repeater {
+                    model: [
+                        { label: qsTr("Applications"), icon: "apps", route: "launcher" },
+                        { label: qsTr("Clipboard"), icon: "clipboard", route: "clipboard" },
+                        { label: qsTr("Emoji"), icon: "ghost", route: "emoji" },
+                        { label: qsTr("Wallpaper"), icon: "picture", route: "wallpaper" },
+                        { label: qsTr("Pawlette"), icon: "color-palette", route: "pawlette" }
+                    ]
+
+                    SidebarNavRow {
+                        required property var modelData
+
+                        iconName: modelData.icon
+                        labelText: modelData.label
+                        Accessible.role: Accessible.Button
+                        Accessible.name: labelText
+                        Accessible.onPressAction: rowClicked()
+                        onRowClicked: {
+                            AppState.openWidget(modelData.route);
+                            AppState.closeWidget("dashboard");
+                        }
+                    }
+                }
+            }
+        }
 
         MeowrchInfoCard {
             id: meowrchInfoCard

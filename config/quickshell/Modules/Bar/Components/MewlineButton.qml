@@ -4,41 +4,31 @@ import Quickshell
 import qs.Core
 import qs.Core.Components
 import qs.Core.Services
-import qs.Modules.Bar
 
 BarButton {
     id: root
 
-    property int iconSize: Constants.size2Xl + 4
-
     widgetId: "dashboard"
-    implicitWidth: logoWrap.implicitWidth
-    implicitHeight: logoWrap.implicitHeight
-    height: implicitHeight
+    hasBackground: true
+    implicitWidth: contents.implicitWidth + 2 * Constants.sizeXs
+    backgroundColor: AppState.isWidgetOpen(widgetId) ? Theme.bgAccent : Theme.bgSecondary
+    Accessible.role: Accessible.Button
+    Accessible.name: qsTr("Menu")
+    Accessible.description: qsTr("Dashboard and quick access")
+    Accessible.onPressAction: AppState.toggleWidget(widgetId)
 
-    // The mewline cat silhouette, tinted with the palette accent so it
-    // stays visible on any palette (dark themes get a light cat, light
-    // themes a dark one).
-    // visible is gated on the image being ready — mirrors the avatar recipe
-    // in MeowrchInfoCard, whose layer chain is known to render reliably.
-    Item {
-        id: logoWrap
+    Row {
+        id: contents
 
         anchors.centerIn: parent
-        width: root.iconSize + Constants.sizeXs
-        height: root.iconSize
-        implicitWidth: root.iconSize + Constants.sizeXs
-        implicitHeight: root.iconSize
+        spacing: Constants.size2Xs
 
         Image {
-            id: catImg
-
-            anchors.centerIn: parent
-            width: parent.width
-            height: parent.height
+            anchors.verticalCenter: parent.verticalCenter
+            width: Constants.sizeXl
+            height: width
             source: "file://" + Quickshell.shellDir + "/assets/meowrch/cat-silhouette.png"
             fillMode: Image.PreserveAspectFit
-            smooth: true
             asynchronous: true
             visible: status === Image.Ready
             layer.enabled: true
@@ -48,6 +38,10 @@ BarButton {
             }
         }
 
+        ThemedText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.Accessible.name
+            font.weight: Font.DemiBold
+        }
     }
-
 }

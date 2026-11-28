@@ -13,13 +13,10 @@ PanelWindow {
     required property PanelWindow barSurface
     // Game Mode is handled by its own surfaces.
     readonly property bool isGameMode: DisplayProfileService.gameModeActive
-    // Convex drawer widgets (launcher, clipboard, wallpaper, power menu) are
-    // hosted by the ConvexDesktop window (ConvexPanels -> ConvexBottomHost),
-    // which holds the keyboard itself while a drawer menu is open. Claiming
-    // the keyboard here as well left two OnDemand surfaces and two focus
-    // grabs fighting over delivery, and keybind/IPC-opened drawer menus
-    // stayed keyboard-dead until they were clicked.
-    readonly property bool convexDrawerHandledByDesktop: SettingsService.barConvexMode && AppState.isFocusWidgetOpen
+    // The dashboard's quick-access rows and drawer contents both live on
+    // ConvexDesktop. A grab on this separate, input-masked proxy would
+    // exclude the very surface the mouse needs to click.
+    readonly property bool menuHandledByDesktop: SettingsService.barConvexMode && (AppState.isFocusWidgetOpen || AppState.isWidgetOpen("dashboard"))
     // While any bar-attached menu (dashboard, calendar, control center, ...)
     // is open this window holds the keyboard and routes keys through the
     // proxy below. Closing is always one step away: Escape bind +
@@ -27,7 +24,7 @@ PanelWindow {
     // Wayland-only mechanics: on X11 the attached menus live in the
     // ConvexDesktop window (which handles its own focus) and Escape comes
     // from the sxhkd bind calling the barscape IPC target.
-    readonly property bool menuKeyboardGrab: CompositorService.isWayland && !root.isGameMode && AppState.barMenuOpen && !convexDrawerHandledByDesktop
+    readonly property bool menuKeyboardGrab: CompositorService.isWayland && !root.isGameMode && AppState.barMenuOpen && !menuHandledByDesktop
     readonly property bool needsFocus: menuKeyboardGrab
 
     exclusionMode: ExclusionMode.Ignore

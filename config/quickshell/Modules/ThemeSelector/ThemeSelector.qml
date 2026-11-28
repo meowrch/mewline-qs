@@ -17,11 +17,7 @@ OverlayWindow {
         if (CompositorService.isX11)
             return ;
 
-        const win = root.QsWindow.window;
-        if (!win)
-            return ;
-
-        const layershell = win.WlrLayershell;
+        const layershell = root.WlrLayershell;
         if (!layershell)
             return ;
 

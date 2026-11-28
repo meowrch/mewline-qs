@@ -69,8 +69,9 @@ Item {
             anchors.fill: parent
             positionAtLeft: true
             backgroundColor: Theme.bg
-            preferredWidth: sideContent.implicitWidth + (Constants.sizeLg * 2) + 8
+            preferredWidth: Math.min(width, sideContent.implicitWidth + (Constants.sizeLg * 2) + 8)
             contentHeight: sideContent.implicitHeight
+            onWidgetOpened: sideFlickable.contentY = 0
 
             Flickable {
                 id: sideFlickable

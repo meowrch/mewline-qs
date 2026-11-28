@@ -198,6 +198,7 @@ Item {
                     width: emojiView.cellWidth
                     height: emojiView.cellHeight
 
+                    required property int index
                     required property var modelData
                     readonly property bool selected: emojiView.currentIndex === index
 

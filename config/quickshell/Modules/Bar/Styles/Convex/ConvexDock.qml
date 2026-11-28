@@ -11,18 +11,52 @@ Rectangle {
     readonly property int itemSize: Constants.size4Xl
     readonly property real scrollRange: Math.max(0, viewport.contentWidth - viewport.width)
 
-    width: Math.min(windowRow.implicitWidth + 2 * padding, Math.max(0, parent.width - 2 * Constants.size2Xl))
+    readonly property int windowGap: windowRow.implicitWidth > 0 ? padding : 0
+
+    width: Math.min(applications.width + windowGap + windowRow.implicitWidth + 2 * padding, Math.max(0, parent.width - 2 * Constants.size2Xl))
     height: itemSize + 2 * padding
     radius: Constants.sizeMd
     color: Theme.bg
     border.color: Theme.border
     border.width: 1
 
+    // Only window entries scroll; Applications stays under the pointer even
+    // when the window list overflows or becomes empty.
+    SvgIconButton {
+        id: applications
+
+        x: root.padding
+        y: root.padding
+        width: root.itemSize
+        height: root.itemSize
+        radius: Constants.sizeXs
+        icon: "apps-filled"
+        iconSize: Constants.size2Xl
+        iconColor: Theme.accent
+        bgColor: Theme.bgAccent
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Applications")
+        Accessible.onPressAction: AppState.openWidget("launcher")
+        onClicked: mouse => {
+            if (mouse.button === Qt.LeftButton)
+                AppState.openWidget("launcher");
+        }
+
+        ThemedTooltip {
+            visible: root.visible && applications.hovered
+            text: applications.Accessible.name
+        }
+    }
+
     Flickable {
         id: viewport
 
-        anchors.fill: parent
-        anchors.margins: root.padding
+        anchors.left: applications.right
+        anchors.leftMargin: root.windowGap
+        anchors.right: parent.right
+        anchors.rightMargin: root.padding
+        anchors.verticalCenter: parent.verticalCenter
+        height: root.itemSize
         contentWidth: windowRow.implicitWidth
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
@@ -143,7 +177,7 @@ Rectangle {
         visible: root.scrollRange > 0
         width: viewport.width * viewport.visibleArea.widthRatio
         height: Constants.size3Xs
-        x: root.padding + viewport.width * viewport.visibleArea.xPosition
+        x: viewport.x + viewport.width * viewport.visibleArea.xPosition
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 1
         radius: height / 2
