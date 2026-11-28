@@ -4,6 +4,7 @@
 // -symbolic icon (Adwaita) renders as the provider's placeholder squares.
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
@@ -67,6 +68,33 @@ ShellRoot {
         }
 
         target: "osd"
+    }
+
+    IpcHandler {
+        target: "desktop"
+
+        function toggle(): void {
+            DesktopModeService.toggle();
+        }
+
+        function enable(): void {
+            DesktopModeService.setEnabled(true);
+        }
+
+        function disable(): void {
+            DesktopModeService.setEnabled(false);
+        }
+    }
+
+    Loader {
+        active: DesktopModeService.supported
+
+        sourceComponent: GlobalShortcut {
+            appid: "mewline"
+            name: "desktop-mode"
+            description: "Toggle desktop mode"
+            onPressed: DesktopModeService.toggle()
+        }
     }
 
     NotificationService {

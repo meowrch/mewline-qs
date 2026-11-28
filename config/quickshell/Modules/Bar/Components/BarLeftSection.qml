@@ -108,6 +108,51 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
         }
 
+        Rectangle {
+            id: desktopButton
+
+            visible: DesktopModeService.supported
+            implicitHeight: SettingsService.barWidgetHeight
+            implicitWidth: desktopLabel.implicitWidth + 2 * Constants.sizeXs
+            Layout.alignment: Qt.AlignVCenter
+            radius: height / 2
+            color: DesktopModeService.modeActive ? Theme.bgAccent : (desktopMouse.containsMouse ? Theme.bgTertiary : Theme.bgSecondary)
+
+            Accessible.role: Accessible.Button
+            Accessible.name: desktopTooltip.text
+            Accessible.onPressAction: DesktopModeService.toggle()
+
+            ThemedText {
+                id: desktopLabel
+
+                anchors.centerIn: parent
+                text: "Desktop"
+                color: DesktopModeService.modeActive ? Theme.accent : Theme.fg
+            }
+
+            MouseArea {
+                id: desktopMouse
+
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: DesktopModeService.toggle()
+            }
+
+            ThemedTooltip {
+                id: desktopTooltip
+
+                y: desktopButton.height + Constants.size2Xs
+                visible: desktopButton.visible && desktopMouse.containsMouse
+                text: DesktopModeService.lastError || (DesktopModeService.modeActive ? "Turn off desktop mode" : "Turn on desktop mode")
+                width: Math.min(implicitWidth, 320)
+                contentItem: ThemedText {
+                    text: desktopTooltip.text
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+
         Workspaces {
             id: workspacesWidget
 
@@ -119,7 +164,7 @@ Rectangle {
             position: "left"
             // Reserve room for the center drawer without reading this section's
             // width: doing so would form a binding loop.
-            maxWidth: root.mainBar ? Math.min(180, Math.max(0, root.mainBar.centerX - root.sidePadding - trayChevron.implicitWidth - mewlineBtn.implicitWidth - workspacesWidget.implicitWidth - (root.trayOpen ? trayGroup.implicitWidth : 0) - contentRow.spacing * 5 - 16)) : 128
+            maxWidth: root.mainBar ? Math.min(180, Math.max(0, root.mainBar.centerX - root.sidePadding - trayChevron.implicitWidth - mewlineBtn.implicitWidth - workspacesWidget.implicitWidth - (desktopButton.visible ? desktopButton.implicitWidth + contentRow.spacing : 0) - (root.trayOpen ? trayGroup.implicitWidth : 0) - contentRow.spacing * 5 - 16)) : 128
         }
 
         // System tray island: revealed next to the workspaces while the

@@ -11,7 +11,9 @@ Item {
     property int barHeight: Constants.size4Xl
     property int bezelSize: Constants.sizeXs
     property bool isExiting: false
+    property int dockInset: 0
     readonly property bool isExclusionActive: !DisplayProfileService.gameModeActive && SettingsService.barConvexMode && !root.hasFullscreen && !root.isExiting
+    readonly property int bottomInset: root.bezelSize + root.dockInset
 
     PanelWindow {
         // Keep the surface mapped so style switches never destroy a layer
@@ -28,8 +30,8 @@ Item {
         aboveWindows: false
         color: "transparent"
         focusable: false
-        exclusiveZone: root.isExclusionActive ? root.bezelSize : 0
-        implicitHeight: root.bezelSize
+        exclusiveZone: root.isExclusionActive ? root.bottomInset : 0
+        implicitHeight: root.bottomInset
 
         mask: Region {
         }

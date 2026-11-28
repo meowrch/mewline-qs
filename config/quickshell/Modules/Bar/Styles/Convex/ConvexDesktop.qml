@@ -26,6 +26,7 @@ PanelWindow {
     property int bezelSize: Constants.sizeXs
     property bool hasFullscreen: CompositorService.hasFullscreen
     property real fsTransitionProg: hasFullscreen ? 0 : 1
+    readonly property bool showDock: isConvexMode && !hasFullscreen && DesktopModeService.modeActive && DesktopModeService.windows.count > 0
     // Wayland: only the drawer menus (focus widgets) claim the keyboard
     // here — attached menus are handled by the BarOverlayWindow proxy.
     // X11: this window hosts ALL convex menus, so any open menu makes it
@@ -168,6 +169,17 @@ PanelWindow {
         barHeight: root.barHeight
         bezelSize: root.bezelSize
         isExiting: root.isExiting
+        dockInset: root.showDock ? dock.height + 2 * Constants.size2Xs : 0
+    }
+
+    ConvexDock {
+        id: dock
+
+        z: 1
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: root.bezelSize + Constants.size2Xs
+        visible: root.showDock && !AppState.barMenuOpen && !convexPanels.hasAnyPanelOpen && !convexPanels.isConvexCenterOpen
     }
 
     Item {
@@ -305,6 +317,15 @@ PanelWindow {
             y: root.height - (root.bezelSize * root.fsTransitionProg)
             width: root.isConvexMode ? (root.width - (2 * root.bezelSize * root.fsTransitionProg)) : 0
             height: root.isConvexMode ? (root.bezelSize * root.fsTransitionProg) : 0
+        }
+
+        // Only route pointer input over the dock, not its tooltip or the
+        // surrounding space. Drawers keep their existing click-outside mask.
+        Region {
+            x: dock.x
+            y: dock.y
+            width: dock.visible ? dock.width : 0
+            height: dock.visible ? dock.height : 0
         }
 
         // X11: the mask is also the window's visual shape there (picom paints
