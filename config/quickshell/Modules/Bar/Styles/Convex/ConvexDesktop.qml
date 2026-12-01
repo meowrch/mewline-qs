@@ -27,10 +27,10 @@ PanelWindow {
     property bool hasFullscreen: CompositorService.hasFullscreen
     property real fsTransitionProg: hasFullscreen ? 0 : 1
     readonly property bool showDock: isConvexMode && !hasFullscreen && DesktopModeService.modeActive
-    // The dashboard and drawers own their keyboard on the same surface as
-    // their clickable content. Other attached menus keep the existing proxy.
+    // On niri, attached menus need keyboard focus on their own surface.
     readonly property bool dashboardOpen: AppState.isWidgetOpen("dashboard")
-    readonly property bool waylandNeedsFocus: root.isConvexMode && (dashboardOpen || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
+    readonly property bool niriAttachedMenuOpen: CompositorService.isNiri && AppState.barAttachedMenuOpen
+    readonly property bool waylandNeedsFocus: root.isConvexMode && (dashboardOpen || niriAttachedMenuOpen || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
     readonly property bool needsFocus: CompositorService.isX11 ? (root.isConvexMode && !DisplayProfileService.gameModeActive && AppState.barMenuOpen) : root.waylandNeedsFocus
 
     function triggerStyleSwitch() {
@@ -88,11 +88,10 @@ PanelWindow {
         });
     }
 
-    // Window-level Escape works without requiring a row or text field to
-    // take Qt focus first. Other Wayland menus retain their existing handler.
+    // Leave Escape to the drawer's focused content while it is open.
     Shortcut {
         sequence: "Escape"
-        enabled: root.isConvexMode && (CompositorService.isX11 ? AppState.barMenuOpen : root.dashboardOpen)
+        enabled: root.isConvexMode && (CompositorService.isX11 ? AppState.barMenuOpen : (CompositorService.isNiri ? root.niriAttachedMenuOpen && !AppState.isFocusWidgetOpen : root.dashboardOpen))
         onActivated: AppState.closeAllWidgets()
     }
     onVisibleChanged: {

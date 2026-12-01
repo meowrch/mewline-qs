@@ -13,10 +13,9 @@ PanelWindow {
     required property PanelWindow barSurface
     // Game Mode is handled by its own surfaces.
     readonly property bool isGameMode: DisplayProfileService.gameModeActive
-    // The dashboard's quick-access rows and drawer contents both live on
-    // ConvexDesktop. A grab on this separate, input-masked proxy would
-    // exclude the very surface the mouse needs to click.
-    readonly property bool menuHandledByDesktop: SettingsService.barConvexMode && (AppState.isFocusWidgetOpen || AppState.isWidgetOpen("dashboard"))
+    // Menus hosted by ConvexDesktop must receive keyboard focus there,
+    // not on this input-masked proxy.
+    readonly property bool menuHandledByDesktop: SettingsService.barConvexMode && (AppState.isFocusWidgetOpen || AppState.isWidgetOpen("dashboard") || (CompositorService.isNiri && AppState.barAttachedMenuOpen))
     // While any bar-attached menu (dashboard, calendar, control center, ...)
     // is open this window holds the keyboard and routes keys through the
     // proxy below. Closing is always one step away: Escape bind +
@@ -102,8 +101,7 @@ PanelWindow {
         right: true
     }
 
-    // HyprlandFocusGrab is a Hyprland protocol: niri covers menu keyboard
-    // focus through the WlrLayershell OnDemand path above.
+    // Hyprland can explicitly hand keyboard focus to this proxy.
     Loader {
         active: CompositorService.isHyprland
 

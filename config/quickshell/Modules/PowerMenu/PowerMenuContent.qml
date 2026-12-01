@@ -21,8 +21,11 @@ Item {
     // unit active) — "uwsm check is-active" merely reports that a
     // compositor is running and would silently fail to stop a plain
     // niri-session/hyprland launch.
+    // niri msg exits with status 1 when niri closes the socket before
+    // replying, so its result must not trigger the loginctl fallback: that
+    // kills the display-manager helper and leaves SDDM on a black screen.
     readonly property string uwsmStop: "if systemctl --user list-units 'wayland-wm@*.service' --state=active --no-legend 2>/dev/null | grep -q .; then uwsm stop; else "
-    readonly property string logoutCommand: wm === "bspwm" ? "bspc quit || loginctl terminate-user \"$USER\"" : (wm === "niri" ? uwsmStop + "niri msg action quit --skip-confirmation 2>/dev/null || loginctl terminate-user \"$USER\"; fi" : uwsmStop + "hyprctl dispatch 'hl.dsp.exit()' || loginctl terminate-user \"$USER\"; fi")
+    readonly property string logoutCommand: wm === "bspwm" ? "bspc quit || loginctl terminate-user \"$USER\"" : (wm === "niri" ? uwsmStop + "if pgrep -x niri >/dev/null; then niri msg action quit --skip-confirmation >/dev/null 2>&1 || true; else loginctl terminate-user \"$USER\"; fi; fi" : uwsmStop + "hyprctl dispatch 'hl.dsp.exit()' || loginctl terminate-user \"$USER\"; fi")
     property var menuModel: [{
         "id": "lock",
         "label": "Lock",

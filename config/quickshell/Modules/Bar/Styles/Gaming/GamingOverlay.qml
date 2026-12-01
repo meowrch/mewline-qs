@@ -41,7 +41,9 @@ PanelWindow {
     readonly property bool isPowerMenu: root.isActive && AppState.isWidgetOpen("powerMenu")
     readonly property bool isTray: root.isActive && (AppState.activeWidget || "").startsWith("systemTray_")
     readonly property bool hasAnyOpen: isControlCenter || isNotificationsCenter || isDashboard || isMusic || isCalendar || isSystemUsage || isLauncher || isClipboard || isWallpaper || isPowerMenu || isTray
-    readonly property bool needsFocus: isLauncher || isClipboard || isWallpaper || isPowerMenu
+    readonly property bool drawerNeedsFocus: isLauncher || isClipboard || isWallpaper || isPowerMenu
+    readonly property bool niriAttachedMenuOpen: CompositorService.isNiri && hasAnyOpen && !drawerNeedsFocus
+    readonly property bool needsFocus: drawerNeedsFocus || niriAttachedMenuOpen
     readonly property int activeTrayIndex: {
         let targetId = AppState.activeWidget && AppState.activeWidget.startsWith("systemTray_") ? AppState.activeWidget : "";
         if (targetId && targetId.startsWith("systemTray_")) {
@@ -122,10 +124,21 @@ PanelWindow {
     }
 
     exclusionMode: ExclusionMode.Ignore
-    focusable: needsFocus
     color: "transparent"
-    // Wayland: Exclusive through the layer shell (re-asserted after the
-    // focusable write lands). X11: explicit activation + focus restore.
+    // Use one keyboard-focus writer per platform.
+    Binding {
+        target: root
+        property: "focusable"
+        when: CompositorService.isX11
+        value: root.needsFocus
+    }
+
+    Binding {
+        target: CompositorService.isWayland ? root.WlrLayershell : null
+        property: "keyboardFocus"
+        value: root.needsFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    }
+
     onNeedsFocusChanged: {
         if (CompositorService.isX11) {
             if (root.needsFocus) {
@@ -134,21 +147,7 @@ PanelWindow {
             } else {
                 CompositorService.restoreFocus();
             }
-        } else {
-            Qt.callLater(root.updateWaylandKeyboardFocus);
         }
-    }
-
-    function updateWaylandKeyboardFocus() {
-        const win = root.QsWindow.window;
-        if (!win)
-            return ;
-
-        const layershell = win.WlrLayershell;
-        if (!layershell)
-            return ;
-
-        layershell.keyboardFocus = root.needsFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None;
     }
 
     Timer {
@@ -226,11 +225,17 @@ PanelWindow {
         }
     }
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.niriAttachedMenuOpen
+        onActivated: AppState.closeAllWidgets()
+    }
+
     MouseArea {
         anchors.fill: parent
         anchors.topMargin: root.barHeight
         enabled: root.hasAnyOpen
-        focus: root.needsFocus
+        focus: root.drawerNeedsFocus
         Keys.onEscapePressed: {
             AppState.closeAllWidgets();
         }
