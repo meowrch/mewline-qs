@@ -1,6 +1,6 @@
 # Maintainer: dimflix <dimflix.official@gmail.com>
 pkgname=mewline-qs
-pkgver=2.5.0  # Автоматически обновится в workflow
+pkgver=2.6.0  # Автоматически обновится в workflow
 pkgrel=1
 pkgdesc="Quickshell shell for Hyprland, niri and bspwm — bar, widgets and menus (successor of mewline)"
 arch=('any')
