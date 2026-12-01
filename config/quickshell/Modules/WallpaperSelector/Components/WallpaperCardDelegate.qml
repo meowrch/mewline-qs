@@ -17,7 +17,23 @@ Item {
     readonly property bool isApplied: {
         let cur = WallpaperManager.currentWallpaper ? WallpaperManager.currentWallpaper.trim() : "";
         let curPath = WallpaperManager.currentWallpaperPath ? WallpaperManager.currentWallpaperPath.trim() : "";
-        return (cur !== "" && name === cur) || (curPath !== "" && rawPath === curPath);
+        let curSource = WallpaperManager.currentSource ? WallpaperManager.currentSource.trim() : "";
+        return (curSource !== "" && rawPath === curSource) || (cur !== "" && name === cur) || (curPath !== "" && rawPath === curPath);
+    }
+    // The tab the card came from; a live wallpaper is marked with a glyph so
+    // it reads as animated before the preview finishes decoding.
+    readonly property string kind: selectorRoot ? selectorRoot.activeKind : "image"
+    readonly property string kindBadge: {
+        switch (kind) {
+        case "video":
+            return "▶";
+        case "engine":
+            return "WE";
+        case "shader":
+            return "GLSL";
+        default:
+            return "";
+        }
     }
 
     width: selectorRoot ? selectorRoot.cardItemWidth : 0
@@ -132,6 +148,33 @@ Item {
                     duration: Constants.animFast
                 }
 
+            }
+
+        }
+
+        // Small corner tag: "▶" for videos, "WE" for Wallpaper Engine and
+        // "GLSL" for shaders, so the card type is obvious at a glance.
+        Rectangle {
+            visible: delegateRoot.kindBadge !== ""
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.margins: Constants.sizeXs
+            implicitWidth: badgeText.implicitWidth + (Constants.sizeXs * 2)
+            implicitHeight: badgeText.implicitHeight + (Constants.size3Xs * 2)
+            radius: height / 2
+            color: Qt.rgba(Theme.black.r, Theme.black.g, Theme.black.b, 0.65)
+            border.width: 1
+            border.color: Qt.rgba(Theme.white.r, Theme.white.g, Theme.white.b, 0.25)
+            z: 12
+
+            ThemedText {
+                id: badgeText
+
+                anchors.centerIn: parent
+                text: delegateRoot.kindBadge
+                customSize: Constants.size2Xs
+                color: Theme.white
+                font.bold: true
             }
 
         }

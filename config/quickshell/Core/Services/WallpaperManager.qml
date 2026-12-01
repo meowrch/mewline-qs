@@ -5,13 +5,34 @@ import qs.Core
 import qs.Core.Services
 pragma Singleton
 
+// Wallpaper front end for the shell. Applying, remembering the choice and
+// keeping exactly one renderer alive belong to the meowrch-wallpaper CLI:
+// it knows about awww/feh, mpvpaper/xwinwrap, linux-wallpaperengine and
+// neowall, while this singleton only mirrors its state for the UI.
 QtObject {
     id: root
 
+    // Name shown under the active card; for live wallpapers it is the
+    // source name, not the generated still frame.
     property string currentWallpaper: ""
+    // Path the dynamic theme should read: the photo itself, or the still
+    // frame of a live wallpaper.
     property string currentWallpaperPath: ""
-    property Process currentWallLinkProc: Process {
-    }
+    property string currentKind: ""
+    property string currentSource: ""
+    // Resolution is re-run on every widget open; the manager is the source
+    // of truth, so a stale cache file can never win.
+    property bool managerAvailable: false
+    property string managerBin: ""
+
+    // Backend report for the settings page.
+    property var backends: []
+    property var availableKinds: []
+    property string sessionType: ""
+
+    // Kept for the settings UI: the manager itself reads the same values
+    // from ~/.cache/quickshell/settings_prefs.json, but the widgets still
+    // read them through this singleton.
     property string transitionType: HyprlandService.wpTransitionType
     property int transitionStep: HyprlandService.wpTransitionStep
     property string transitionPos: HyprlandService.wpTransitionPos
@@ -21,169 +42,239 @@ QtObject {
     property bool enableTransitions: HyprlandService.wpEnableTransitions
     property bool autoShuffle: HyprlandService.wpAutoShuffle
     property int shuffleInterval: HyprlandService.wpShuffleInterval
-    property Process wallpaperApplyProc
-    property Process wallpaperSaveProc
-    property Process wallpaperLoader
-    property Process randomWallpaperProc
-    property Timer shuffleTimer
 
-    // The transition frame rate follows the highest monitor refresh rate
-    // (CompositorService: Hyprland monitors on Wayland, an xrandr poll on
-    // X11). X11 wallpapers go through feh, which has no transitions — the
-    // fps/transition arguments are only used on the awww path.
+    // ------------------------------------------------------------------
+    // Binary lookup
+    // ------------------------------------------------------------------
+    // Candidate order: XDG bin dir, ~/.local/bin, ~/bin — the same places
+    // the installer and a dev checkout use.
+    readonly property string lookupScript: "for c in \"$XDG_BIN_HOME/meowrch-wallpaper\" \"$HOME/.local/bin/meowrch-wallpaper\" \"$HOME/bin/meowrch-wallpaper\"; do if [ -x \"$c\" ]; then printf '%s' \"$c\"; exit 0; fi; done; exit 1"
 
-    function applyWallpaperWithSync(wallpaperName, rawPath) {
-        currentWallpaper = wallpaperName;
-        currentWallpaperPath = rawPath;
-        saveCurrentWallpaper(wallpaperName);
-        applyWallpaper(rawPath);
+    function refreshManagerAvailability() {
+        resolveProc.running = false;
+        resolveProc.running = true;
     }
 
-    function reapplyCurrentWallpaper() {
-        let p = currentWallpaperPath;
-        if (p && !p.startsWith("/"))
-            p = SettingsService.resolveWallpaperFolder() + "/" + p;
-        else if (!p && currentWallpaper)
-            p = currentWallpaper.startsWith("/") ? currentWallpaper : (SettingsService.resolveWallpaperFolder() + "/" + currentWallpaper);
-        if (p)
-            applyWallpaperInstant(p);
+    // ------------------------------------------------------------------
+    // State
+    // ------------------------------------------------------------------
+    function refreshState() {
+        if (!root.managerAvailable)
+            return ;
 
+        stateLoader.running = false;
+        stateLoader.running = true;
     }
 
-    // Mirror mewline: keep ~/.local/share/wallpapers/.current.wall as a
-    // symlink to the active wallpaper (the dynamic theme reads it for its
-    // wallpaper-driven palette).
-    function updateCurrentWallLink(rawPath) {
-        if (!rawPath || !rawPath.startsWith("/"))
-            return;
+    function absorbState(payload) {
+        if (!payload)
+            return ;
 
-        currentWallLinkProc.command = ["sh", "-c",
-            'p="$1"; d="$HOME/.local/share/wallpapers"; mkdir -p "$d"; ln="$d/.current.wall"; rm -f "$ln"; ln -s "$p" "$ln"',
-            "current-wall", rawPath];
-        currentWallLinkProc.startDetached();
+        try {
+            let state = JSON.parse(payload);
+            root.currentKind = state.kind || "";
+            root.currentSource = state.source || "";
+            root.currentWallpaperPath = state.poster || state.source || "";
+            // Cards compare by file name; the state keeps full paths.
+            let source = root.currentSource;
+            if (source) {
+                let parts = source.replace(/\/+$/, "").split("/");
+                root.currentWallpaper = parts[parts.length - 1];
+            } else {
+                root.currentWallpaper = "";
+            }
+        } catch (error) {
+            root.currentKind = "";
+            root.currentSource = "";
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Applying
+    // ------------------------------------------------------------------
+    function applyWallpaperWithSync(wallpaperName, rawPath, kind) {
+        if (!rawPath)
+            return ;
+
+        // The path is resolved asynchronously at startup; an apply before
+        // that would spawn a process with an empty command.
+        if (root.managerBin === "") {
+            root.refreshManagerAvailability();
+            return ;
+        }
+
+        // The manager detects the kind from the path when it is omitted, so
+        // old call sites that only pass a file name keep working.
+        let command = [root.managerBin, "apply", "--json"];
+        if (kind)
+            command.push("--kind", kind);
+        command.push(rawPath);
+
+        applyProc.command = command;
+        applyProc.running = false;
+        applyProc.running = true;
     }
 
     function applyWallpaperInstant(rawPath) {
-        wallpaperApplyProc.running = false;
-        // X11 (feh) has no transitions: the image is applied as-is.
-        if (CompositorService.isX11) {
-            wallpaperApplyProc.command = ["feh", "--no-fehbg", "--bg-fill", rawPath];
-            wallpaperApplyProc.startDetached();
-            updateCurrentWallLink(rawPath);
-            return ;
-        }
-
-        let rMode = HyprlandService.wpResizeMode || "crop";
-        let gravity = HyprlandService.wpCropGravity || "center";
-        let cmd = ["awww", "img", rawPath, "--resize", rMode];
-        if (rMode === "crop")
-            cmd.push("--crop-gravity", gravity);
-
-        cmd.push("--transition-type", "none");
-        wallpaperApplyProc.command = cmd;
-        wallpaperApplyProc.startDetached();
-        updateCurrentWallLink(rawPath);
+        applyWallpaperWithSync("", rawPath, "");
     }
 
     function applyWallpaper(rawPath) {
-        wallpaperApplyProc.running = false;
-        // X11 (feh) has no transitions: the image is applied as-is.
-        if (CompositorService.isX11) {
-            wallpaperApplyProc.command = ["feh", "--no-fehbg", "--bg-fill", rawPath];
-            wallpaperApplyProc.startDetached();
-            updateCurrentWallLink(rawPath);
+        applyWallpaperWithSync("", rawPath, "");
+    }
+
+    function reapplyCurrentWallpaper() {
+        if (!root.currentSource)
             return ;
-        }
 
-        let rMode = HyprlandService.wpResizeMode || "crop";
-        let gravity = HyprlandService.wpCropGravity || "center";
-        let cmd = ["awww", "img", rawPath, "--resize", rMode];
-        if (rMode === "crop")
-            cmd.push("--crop-gravity", gravity);
-
-        if (enableTransitions && SystemInfoService.powerProfile !== "power-saver") {
-            cmd.push("--transition-type", transitionType, "--transition-pos", transitionPos, "--transition-step", String(transitionStep), "--transition-fps", String(CompositorService.maxMonitorRefresh));
-            if (transitionType === "wipe" || transitionType === "wave")
-                cmd.push("--transition-angle", String(transitionAngle));
-
-            wallpaperApplyProc.command = cmd;
-        } else {
-            cmd.push("--transition-type", "none");
-            wallpaperApplyProc.command = cmd;
-        }
-        wallpaperApplyProc.startDetached();
-        updateCurrentWallLink(rawPath);
+        applyWallpaperWithSync("", root.currentSource, root.currentKind);
     }
 
-    function saveCurrentWallpaper(wallName) {
-        wallpaperSaveProc.running = false;
-        // The wallpaper name is passed as a positional argument and written with
-        // printf, so quotes, newlines or shell metacharacters in a file name can
-        // never break the command or inject code.
-        wallpaperSaveProc.command = ["sh", "-c", "mkdir -p \"$HOME/.cache/quickshell\" && printf '%s' \"$1\" > \"$HOME/.cache/quickshell/current_wallpaper\"", "mewline-wallpaper", wallName];
-        wallpaperSaveProc.startDetached();
-        // pawlette dynamic mode recolors the whole desktop from the wallpaper.
-        if (PawletteService.dynamicEnabled && PawletteService.installed)
-            PawletteService.applyImage(PawletteService.currentWallpaperPath());
+    function stopLiveWallpaper() {
+        stopProc.running = false;
+        stopProc.running = true;
     }
 
-    function shuffle() {
-        randomWallpaperProc.running = false;
-        randomWallpaperProc.running = true;
+    function shuffle(kind) {
+        if (!root.managerAvailable)
+            return ;
+
+        let command = [root.managerBin, "random", "--json"];
+        let targetKind = kind || root.currentKind;
+        if (targetKind)
+            command.push("--kind", targetKind);
+
+        randomProc.command = command;
+        randomProc.running = false;
+        randomProc.running = true;
+    }
+
+    // ------------------------------------------------------------------
+    // Backend report for the settings page
+    // ------------------------------------------------------------------
+    function refreshBackends() {
+        if (!root.managerAvailable)
+            return ;
+
+        doctorProc.running = false;
+        doctorProc.running = true;
     }
 
     Component.onCompleted: {
-        wallpaperLoader.running = true;
+        refreshManagerAvailability();
     }
 
-    shuffleTimer: Timer {
+    // ------------------------------------------------------------------
+    // Processes and timers
+    // ------------------------------------------------------------------
+    property Process resolveProc: Process {
+        command: ["sh", "-c", root.lookupScript]
+
+        stdout: StdioCollector {
+            id: resolveOutput
+
+            onStreamFinished: {
+                let found = resolveOutput.text.trim();
+                if (found === "")
+                    return ;
+
+                root.managerBin = found;
+                root.managerAvailable = true;
+                root.refreshState();
+                root.refreshBackends();
+            }
+
+        }
+
+        onExited: (code) => {
+            if (code !== 0) {
+                root.managerAvailable = false;
+                // The manager may appear later (install, first run).
+                retryTimer.restart();
+            }
+        }
+
+    }
+
+    property Timer retryTimer: Timer {
+        interval: 10000
+        repeat: false
+        onTriggered: root.refreshManagerAvailability()
+    }
+
+    property Process stateLoader: Process {
+        command: [root.managerBin, "current", "--json"]
+
+        stdout: StdioCollector {
+            id: stateOutput
+
+            onStreamFinished: root.absorbState(stateOutput.text)
+        }
+
+    }
+
+    property Process applyProc: Process {
+        stderr: StdioCollector {
+            id: applyError
+        }
+
+        onExited: (code) => {
+            if (code === 0)
+                root.refreshState();
+            else if (applyError.text)
+                console.warn("meowrch-wallpaper apply failed:", applyError.text.trim());
+
+        }
+
+    }
+
+    property Process randomProc: Process {
+        onExited: (code) => {
+            if (code === 0)
+                root.refreshState();
+
+        }
+
+    }
+
+    property Process stopProc: Process {
+        command: [root.managerBin, "stop", "--json"]
+
+        onExited: (code) => {
+            if (code === 0)
+                root.refreshState();
+
+        }
+
+    }
+
+    property Process doctorProc: Process {
+        command: [root.managerBin, "doctor", "--json"]
+
+        stdout: StdioCollector {
+            id: doctorOutput
+
+            onStreamFinished: {
+                try {
+                    let report = JSON.parse(doctorOutput.text);
+                    root.backends = report.backends || [];
+                    root.availableKinds = report.kinds || [];
+                    root.sessionType = report.session || "";
+                } catch (error) {
+                }
+            }
+
+        }
+
+    }
+
+    // Auto-shuffle follows the active kind: a shader slideshow stays on
+    // shaders, a photo folder on photos.
+    property Timer shuffleTimer: Timer {
         interval: root.shuffleInterval * 60000
-        running: root.autoShuffle
+        running: root.autoShuffle && root.managerAvailable
         repeat: true
         onTriggered: root.shuffle()
-    }
-
-    wallpaperApplyProc: Process {
-    }
-
-    wallpaperSaveProc: Process {
-    }
-
-    randomWallpaperProc: Process {
-        command: ["bash", "-c", "find \"$1\" -maxdepth 2 -type f 2>/dev/null | grep -iE '\\.(jpg|jpeg|png|webp|gif)$' | shuf -n 1", "wallpaper-shuffle", SettingsService.resolveWallpaperFolder()]
-        onExited: function(exitCode) {
-            if (exitCode === 0) {
-                let path = randomWallOutput.text.trim();
-                if (path) {
-                    let parts = path.split('/');
-                    let wallName = parts[parts.length - 1];
-                    root.applyWallpaperWithSync(wallName, path);
-                }
-            }
-        }
-
-        stdout: StdioCollector {
-            id: randomWallOutput
-        }
-
-    }
-
-    wallpaperLoader: Process {
-        command: ["cat", Quickshell.env("HOME") + "/.cache/quickshell/current_wallpaper"]
-        onExited: function(exitCode) {
-            if (exitCode === 0) {
-                let name = wallpaperLoaderOutput.text.trim();
-                if (name) {
-                    root.currentWallpaper = name;
-                    root.currentWallpaperPath = name.startsWith("/") ? name : (SettingsService.resolveWallpaperFolder() + "/" + name);
-                }
-            }
-        }
-
-        stdout: StdioCollector {
-            id: wallpaperLoaderOutput
-        }
-
     }
 
 }

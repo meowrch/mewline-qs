@@ -200,4 +200,53 @@ AppContainer {
 
     }
 
+    // Read-only report from `meowrch-wallpaper doctor`: which renderers this
+    // session can use. A missing optional package should never fail silently
+    // when the video or shader tab is empty.
+    AppGroup {
+        title: "Wallpaper Backends"
+        icon: "applications-graphics"
+        showDividers: false
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Constants.sizeXs
+
+            ThemedText {
+                text: WallpaperManager.managerAvailable ? "meowrch-wallpaper is installed" : "meowrch-wallpaper is not installed"
+                customSize: Constants.sizeXs
+                color: WallpaperManager.managerAvailable ? Theme.muted : Theme.accent
+            }
+
+            Repeater {
+                model: WallpaperManager.backends
+
+                InfoRow {
+                    Layout.fillWidth: true
+                    label: {
+                        switch (modelData.name) {
+                        case "image":
+                            return "Photos (awww/feh)";
+                        case "video":
+                            return "Videos (mpvpaper)";
+                        case "engine":
+                            return "Wallpaper Engine";
+                        case "shader":
+                            return "Shaders (neowall)";
+                        default:
+                            return modelData.name;
+                        }
+                    }
+                    value: modelData.available ? "Available" : "Not installed"
+                    // Unavailable backends keep the muted label colour, so the
+                    // list stays readable without an error colour.
+                    labelColor: modelData.available ? Theme.fg : Theme.muted
+                }
+
+            }
+
+        }
+
+    }
+
 }
