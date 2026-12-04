@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to deploy (e.g. v2.7.0)'
+        description: 'Release tag to deploy (e.g. v2.7.1)'
         required: true
-        default: 'v2.7.0'
+        default: 'v2.7.1'
 
 jobs:
   deploy-stable:
