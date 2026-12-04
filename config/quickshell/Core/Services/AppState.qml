@@ -12,7 +12,6 @@ Item {
     property var activeWidgetsList: []
     readonly property bool isFocusWidgetOpen: focusWidgets.some(id => isWidgetOpen(id))
     property int pendingSettingsTab: -1
-    property var launcherApps: []
     property bool socketsCleaned: true
     property bool isConvexOpen: false
     property real barConvexWidth: 220

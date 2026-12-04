@@ -376,12 +376,11 @@ Item {
             appsView.expandedIndex = -1;
 
         searchField.text = "";
-        if (AppState.launcherApps && AppState.launcherApps.length > 0) {
-            root.allApps = AppState.launcherApps;
-            buildResults("");
-        } else {
-            loadAppsProc.running = true;
-        }
+        root.allApps = AppListService.apps;
+        buildResults("");
+        // The desktop entry model misses the flatpak exports and edits that
+        // keep an entry id, so every open gets a fresh scan.
+        AppListService.refresh();
         searchField.forceActiveFocus();
     }
 
@@ -393,25 +392,13 @@ Item {
         resetLauncher();
     }
 
-    Process {
-        id: loadAppsProc
+    Connections {
+        target: AppListService
 
-        command: ["python3", Quickshell.shellDir + "/Modules/Launcher/scripts/get_apps.py"]
-        onExited: function(exitCode) {
-            if (exitCode === 0) {
-                try {
-                    let parsed = JSON.parse(appFetcherOutput.text);
-                    AppState.launcherApps = parsed;
-                    root.allApps = parsed;
-                    buildResults(searchField.text);
-                } catch (e) {
-                    console.error("Error parsing apps JSON: " + e);
-                }
-            }
-        }
-
-        stdout: StdioCollector {
-            id: appFetcherOutput
+        // The list can change while the launcher is open.
+        function onAppsChanged() {
+            root.allApps = AppListService.apps;
+            buildResults(searchField.text);
         }
 
     }
