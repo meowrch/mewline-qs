@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build or explicitly load Meowrch's ABI-pinned Hyprbars, as the desktop user."""
+"""Build or explicitly load Meowrch's Hyprbars, matched to the installed Hyprland."""
 
 import argparse
 import hashlib
@@ -15,9 +15,11 @@ from pathlib import Path
 
 REPO = "https://github.com/hyprwm/hyprland-plugins.git"
 SOURCE_COMMIT = "d2427d4d15b36df40468f5a58bbd67cdba19835d"
-HYPRLAND_COMMIT = "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947"
-HYPRLAND_VERSION = "0.57.2"
-ABI = f"{HYPRLAND_COMMIT}_aq_0.16_hu_0.14_hg_0.6_hc_0.1_hlg_0.6"
+# Hyprland's ABI is derived at runtime from the installed compositor. It was
+# pinned to a literal string, which made every Arch rebuild of Hyprland (for
+# example hyprgraphics moving from 0.6 to 0.8) a hard failure even though the
+# plugin source still compiled. The plugin source stays pinned; the ABI does not.
+TESTED_VERSION = "0.57.2"
 PLUGIN_NAME = "hyprbars"
 PLUGIN_VERSION = "1.1-mewline"
 LEGACY_VERSION = "1.0-meowrch"
@@ -196,19 +198,36 @@ def command(*args, cwd=None, stdin=None, timeout=30):
     return result.stdout.strip()
 
 
-def require_abi(info, label):
+def hyprland_info():
+    """Version data of the installed Hyprland."""
+    info = json.loads(command("Hyprland", "--version-json"))
+    if not isinstance(info, dict) or not info.get("abiHash"):
+        raise RuntimeError("could not read the installed Hyprland ABI")
+    return info
+
+
+def require_abi(info, label, expected):
+    """Require *info* to describe the same clean build as *expected*."""
     if not isinstance(info, dict):
         raise RuntimeError(f"invalid {label} Hyprland version response")
-    if info.get("commit") != HYPRLAND_COMMIT or info.get("abiHash") != ABI or info.get("dirty") is not False:
+    if (info.get("commit") != expected.get("commit")
+            or info.get("abiHash") != expected.get("abiHash")
+            or info.get("dirty") is not False):
         raise RuntimeError(
-            f"unsupported {label} Hyprland (commit {info.get('commit')}, "
-            f"ABI {info.get('abiHash')}, dirty={info.get('dirty')}); expected clean {ABI}"
+            f"the {label} Hyprland differs from the one used for the build "
+            f"(commit {info.get('commit')}, ABI {info.get('abiHash')}, "
+            f"dirty={info.get('dirty')}); expected clean {expected.get('abiHash')}"
         )
 
 
-def check_headers():
-    if command("pkg-config", "--modversion", "hyprland") != HYPRLAND_VERSION:
-        raise RuntimeError(f"expected Hyprland {HYPRLAND_VERSION} development headers")
+def check_headers(expected):
+    installed_version = command("pkg-config", "--modversion", "hyprland")
+    expected_version = expected.get("version", "")
+    if installed_version != expected_version:
+        raise RuntimeError(
+            f"Hyprland development headers are {installed_version}, "
+            f"but the installed compositor is {expected_version}"
+        )
     # Ask the compiler, not a distro package manager or an assumed /usr/include layout.
     flags = shlex.split(command("pkg-config", "--cflags", "hyprland"))
     macros = command(*shlex.split(os.environ.get("CXX") or "g++"), *flags, "-dM", "-E", "-x", "c++", "-",
@@ -221,8 +240,11 @@ def check_headers():
         ("hc", "HYPRCURSOR"), ("hlg", "HYPRLANG"),
     ):
         abi += f"_{key}_{versions.get(name + '_VERSION', '').rsplit('.', 1)[0]}"
-    if abi != ABI or versions.get("GIT_DIRTY") != "clean":
-        raise RuntimeError(f"Hyprland header ABI does not match {ABI}")
+    if abi != expected.get("abiHash") or versions.get("GIT_DIRTY") != "clean":
+        raise RuntimeError(
+            f"Hyprland header ABI {abi} does not match the installed "
+            f"{expected.get('abiHash')}"
+        )
 
 
 def digest(path):
@@ -230,15 +252,26 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def manifest_for(artifact, version=PLUGIN_VERSION):
+def manifest_for(artifact, abi, version=PLUGIN_VERSION):
     return {
-        "abi": ABI,
-        "hyprland_commit": HYPRLAND_COMMIT,
+        "abi": abi,
         "source_commit": SOURCE_COMMIT,
         "plugin_version": version,
-        "artifact": f"{ABI}/hyprbars.so",
+        "artifact": f"{abi}/hyprbars.so",
         "sha256": digest(artifact),
     }
+
+
+def manifest_matches(manifest, artifact, abi, version):
+    """Compare the fields that describe the build, ignoring older extras.
+
+    Earlier manifests also carried "hyprland_commit"; a staged plugin from that
+    format is still valid when its ABI and hash agree.
+    """
+    if not isinstance(manifest, dict):
+        return False
+    expected = manifest_for(artifact, abi, version)
+    return all(manifest.get(key) == value for key, value in expected.items())
 
 
 def lua_cflags():
@@ -250,8 +283,15 @@ def lua_cflags():
 
 
 def build(cache):
-    require_abi(json.loads(command("Hyprland", "--version-json")), "installed")
-    check_headers()
+    installed = hyprland_info()
+    abi = installed["abiHash"]
+    if installed.get("version") != TESTED_VERSION:
+        print(
+            f"mewline-hyprbars: warning: Hyprland {installed.get('version')} is "
+            f"newer than the tested {TESTED_VERSION}; building anyway",
+            file=sys.stderr,
+        )
+    check_headers(installed)
     with tempfile.TemporaryDirectory(prefix="meowrch-hyprbars-") as temporary:
         source = Path(temporary)
         command("git", "init", "--quiet", cwd=source)
@@ -265,17 +305,17 @@ def build(cache):
         command("make", "-C", str(source / "hyprbars"),
                 "INCLUDES=" + command("pkg-config", "--cflags", "pixman-1", "libdrm", "hyprland", "libinput",
                                       "libudev", "wayland-server", "xkbcommon") + " " + lua_flags, timeout=600)
-        require_abi(json.loads(command("Hyprland", "--version-json")), "installed")
-        check_headers()
+        require_abi(hyprland_info(), "installed", installed)
+        check_headers(installed)
         built = source / "hyprbars/hyprbars.so"
         if not built.is_file() or built.stat().st_size == 0:
             raise RuntimeError("Hyprbars build did not produce a shared object")
-        artifact = cache / ABI / "hyprbars.so"
+        artifact = cache / abi / "hyprbars.so"
         artifact.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".stage-", dir=cache) as staging:
             staged = Path(staging)
             manifest = staged / "manifest.json"
-            manifest.write_text(json.dumps(manifest_for(built), indent=2) + "\n")
+            manifest.write_text(json.dumps(manifest_for(built, abi), indent=2) + "\n")
             shutil.copyfile(built, staged / "hyprbars.so")
             (staged / "hyprbars.so").replace(artifact)
             manifest.replace(cache / "manifest.json")
@@ -290,19 +330,27 @@ def load(cache, if_present):
         if if_present and not any(cache.glob("*/hyprbars.so")):
             return
         raise RuntimeError(f"no Hyprbars manifest at {manifest_path}; run 'mewline-hyprbars build'") from None
-    if not isinstance(manifest, dict) or manifest.get("abi") != ABI:
-        raise RuntimeError(f"staged Hyprbars ABI does not match {ABI}")
-    artifact = cache / ABI / "hyprbars.so"
+    installed = hyprland_info()
+    abi = installed["abiHash"]
+    if not isinstance(manifest, dict) or manifest.get("abi") != abi:
+        raise RuntimeError(
+            f"Hyprland is {installed.get('version')} (ABI {abi}) but the staged "
+            f"Hyprbars was built against {manifest.get('abi') if isinstance(manifest, dict) else '?'}; "
+            "run 'mewline-hyprbars build'"
+        )
+    artifact = cache / abi / "hyprbars.so"
     version = manifest.get("plugin_version")
-    if version not in (PLUGIN_VERSION, LEGACY_VERSION) or not artifact.is_file() or manifest != manifest_for(artifact, version):
+    if (version not in (PLUGIN_VERSION, LEGACY_VERSION)
+            or not artifact.is_file()
+            or not manifest_matches(manifest, artifact, abi, version)):
         raise RuntimeError(f"invalid staged Hyprbars at {artifact}; run 'mewline-hyprbars build'")
 
-    require_abi(json.loads(command("Hyprland", "--version-json")), "installed")
+    require_abi(installed, "installed", installed)
     signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
     if not signature:
         raise RuntimeError("no Hyprland session (HYPRLAND_INSTANCE_SIGNATURE is unset)")
     ctl = ("hyprctl", "-i", signature)
-    require_abi(json.loads(command(*ctl, "-j", "version")), "running")
+    require_abi(json.loads(command(*ctl, "-j", "version")), "running", installed)
     plugins = json.loads(command(*ctl, "-j", "plugin", "list"))
     if not isinstance(plugins, list) or any(not isinstance(plugin, dict) for plugin in plugins):
         raise RuntimeError("invalid Hyprland plugin list response")
@@ -312,7 +360,7 @@ def load(cache, if_present):
             return
         raise RuntimeError("a different Hyprbars is already loaded; refusing to load a second copy")
     if any(char.isspace() for char in str(artifact)):
-        raise RuntimeError(f"Hyprland 0.57.2 cannot load plugin paths with whitespace: {artifact}")
+        raise RuntimeError(f"Hyprland cannot load plugin paths with whitespace: {artifact}")
     reply = command(*ctl, "plugin", "load", str(artifact))
     if reply != "ok":
         raise RuntimeError(f"Hyprland did not load {artifact}: {reply}")
