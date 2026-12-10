@@ -9,6 +9,7 @@ import qs.Core.Services
 Rectangle {
     id: root
 
+    property bool islandMode: false
     readonly property bool hasPlayer: MprisService.activePlayer !== null
     readonly property bool isPlaying: MprisService.isPlaying
     readonly property string trackTitle: hasPlayer ? (MprisService.activePlayer.trackTitle || "").trim() : ""
@@ -88,23 +89,11 @@ Rectangle {
         anchors.centerIn: parent
         spacing: Constants.size2Xs
 
-        MiniCavaBars {
-            id: visualizerRow
-
+        Loader {
             visible: root.hasMedia
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: visible ? implicitWidth : 0
             Layout.rightMargin: Constants.size2Xs
-            opacity: MprisService.isPlaying ? 1 : 0.45
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Constants.animFast
-                    easing.type: Easing.OutCubic
-                }
-
-            }
-
+            sourceComponent: root.islandMode ? islandWaveformComponent : cavaBarsComponent
         }
 
         ThemedText {
@@ -112,6 +101,8 @@ Rectangle {
 
             visible: root.hasMedia && root.displayArtist !== ""
             text: root.displayArtist
+            textFormat: Text.PlainText
+            maximumLineCount: 1
             elide: Text.ElideRight
             Layout.maximumWidth: root.displayTitle !== "" ? 100 : 200
             Layout.preferredWidth: Math.min(implicitWidth, Layout.maximumWidth)
@@ -132,9 +123,38 @@ Rectangle {
 
             visible: root.hasMedia && root.displayTitle !== ""
             text: root.displayTitle
+            textFormat: Text.PlainText
+            maximumLineCount: 1
             elide: Text.ElideRight
             Layout.maximumWidth: root.displayArtist !== "" ? 120 : 200
             Layout.preferredWidth: Math.min(implicitWidth, Layout.maximumWidth)
+        }
+
+    }
+
+    Component {
+        id: islandWaveformComponent
+
+        IslandWaveform {
+            playing: root.isPlaying
+        }
+
+    }
+
+    Component {
+        id: cavaBarsComponent
+
+        MiniCavaBars {
+            opacity: root.isPlaying ? 1 : 0.45
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Constants.animFast
+                    easing.type: Easing.OutCubic
+                }
+
+            }
+
         }
 
     }

@@ -1,24 +1,15 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.Core
-import qs.Core.Components
 import qs.Core.Services
-import qs.Modules.Bar.Components
 
 Item {
     id: root
 
     property QtObject mainBar: null
     property bool animateTransitions: true
-    readonly property bool shouldShow: (slot1 && slot1.shouldShow) || (slot2 && slot2.shouldShow)
-    readonly property real targetWidth: {
-        let w1 = (slot1 && slot1.shouldShow) ? slot1.targetWidth : 0;
-        let w2 = (slot2 && slot2.shouldShow) ? slot2.targetWidth : 0;
-        let hasDivider = (slot1 && slot1.shouldShow) && (slot2 && slot2.shouldShow);
-        let spacing = hasDivider ? centerRow.spacing * 2 : (w1 > 0 && w2 > 0 ? centerRow.spacing : 0);
-        let divW = hasDivider ? 1 : 0;
-        return w1 + w2 + spacing + divW;
-    }
+    readonly property bool shouldShow: focusedAppSlot.shouldShow || mediaSlot.shouldShow
+    readonly property real targetWidth: mediaSlot.shouldShow ? mediaSlot.targetWidth : focusedAppSlot.targetWidth
 
     implicitWidth: shouldShow ? targetWidth : 0
     implicitHeight: SettingsService.barWidgetHeight
@@ -63,40 +54,26 @@ Item {
     ]
 
     RowLayout {
-        id: centerRow
-
         anchors.centerIn: parent
-        spacing: Constants.sizeXs
 
         BarWidgetLoader {
-            id: slot1
+            id: focusedAppSlot
 
-            // Focused app island (icon + title). The clock moved to the right
-            // section in convex mode; ClockButton itself stays for other styles.
+            // The active window fills the idle island when nothing is playing.
             widgetType: "focusedApp"
             mainBar: root.mainBar
             isCenterSlot: true
+            slotEnabled: !mediaSlot.shouldShow
             animateTransitions: false
         }
 
-        Divider {
-            id: centerDivider
-
-            vertical: true
-            visible: (slot1 && slot1.shouldShow) && (slot2 && slot2.shouldShow)
-            opacity: visible ? 1 : 0
-            Layout.fillHeight: false
-            Layout.preferredHeight: Constants.sizeLg
-            Layout.preferredWidth: visible ? 1 : 0
-            Layout.alignment: Qt.AlignVCenter
-        }
-
         BarWidgetLoader {
-            id: slot2
+            id: mediaSlot
 
             widgetType: "media"
             mainBar: root.mainBar
             isCenterSlot: true
+            slotEnabled: MprisService.isPlaying
             animateTransitions: false
         }
 

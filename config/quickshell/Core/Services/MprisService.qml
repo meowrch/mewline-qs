@@ -115,13 +115,14 @@ Item {
         return null;
     }
 
-    function matchesConfiguredPlayer(p) {
+    function matchesPlayerPreference(p) {
         if (!p)
             return false;
 
         let pref = (SettingsService.musicPlayer || "").toLowerCase().trim();
+        // With no preferred app, use a live player that has a track.
         if (!pref || pref === "none")
-            return false;
+            return (p.trackTitle || "").trim() !== "";
 
         let id = (p.identity || "").toLowerCase();
         let desktop = (p.desktopEntry || "").toLowerCase();
@@ -208,7 +209,7 @@ Item {
             if (!p)
                 continue;
 
-            if (matchesConfiguredPlayer(p)) {
+            if (matchesPlayerPreference(p)) {
                 let active = p.playbackState === 1 || p.playbackState === Mpris.Playing || String(p.playbackState).toLowerCase().includes("playing");
                 if (active) {
                     if (!matchingPlaying || getPlayerScore(p) > getPlayerScore(matchingPlaying))

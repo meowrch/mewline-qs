@@ -18,6 +18,7 @@ Item {
     readonly property real artSize: metadataColumn.implicitHeight
     readonly property real playerWidth: 410
     readonly property bool isVisibleOnScreen: widget !== null && widget.isOpen !== undefined ? widget.isOpen : true
+    readonly property string playerName: MprisService.activePlayerName || (SettingsService.musicPlayer && SettingsService.musicPlayer !== "none" ? MprisService.getDisplayName(SettingsService.musicPlayer) : "")
 
     implicitWidth: playerWidth
     implicitHeight: mainRow.implicitHeight
@@ -113,7 +114,7 @@ Item {
                 RowLayout {
                     Rectangle {
                         visible: true
-                        color: (!SettingsService.musicPlayer || SettingsService.musicPlayer === "" || SettingsService.musicPlayer === "none") ? Theme.accent : Theme.bgSecondary
+                        color: root.playerName !== "" ? Theme.bgSecondary : Theme.accent
                         radius: Constants.sizeSm
                         Layout.preferredHeight: Constants.size2Xl
                         Layout.preferredWidth: badgeLbl.implicitWidth + 24
@@ -122,10 +123,10 @@ Item {
                             id: badgeLbl
 
                             anchors.centerIn: parent
-                            text: (!SettingsService.musicPlayer || SettingsService.musicPlayer === "" || SettingsService.musicPlayer === "none") ? "No Player" : (MprisService.activePlayerName !== "" ? MprisService.activePlayerName : MprisService.getDisplayName(SettingsService.musicPlayer))
+                            text: root.playerName || "No Player"
                             customSize: Constants.sizeXs + 2
                             font.bold: true
-                            color: (!SettingsService.musicPlayer || SettingsService.musicPlayer === "" || SettingsService.musicPlayer === "none") ? Theme.bg : Theme.fg
+                            color: root.playerName !== "" ? Theme.fg : Theme.bg
                         }
 
                     }
@@ -146,7 +147,7 @@ Item {
                 }
 
                 TypewriterText {
-                    text: MprisService.activePlayer ? (MprisService.activePlayer.trackArtist || "Unknown Artist") : ((!SettingsService.musicPlayer || SettingsService.musicPlayer === "" || SettingsService.musicPlayer === "none") ? "Click below to configure" : "Open a music player to get started")
+                    text: MprisService.activePlayer ? (MprisService.activePlayer.trackArtist || "Unknown Artist") : "Open a music player to get started"
                     customSize: Constants.sizeSm
                     color: Theme.accentComplementary
                     elide: Text.ElideRight

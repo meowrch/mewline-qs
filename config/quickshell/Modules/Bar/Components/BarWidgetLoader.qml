@@ -12,10 +12,11 @@ Item {
     property QtObject mainBar: null
     property bool isExpanded: mainBar && mainBar.isExpanded !== undefined ? mainBar.isExpanded : false
     property bool isCenterSlot: false
+    property bool slotEnabled: true
     property bool animateTransitions: true
     // visibleInSlot logic based on the mainBar contract.
     readonly property bool shouldShow: {
-        if (widgetType === "none")
+        if (!slotEnabled || widgetType === "none")
             return false;
 
         if (widgetType === "recording")
@@ -120,6 +121,7 @@ Item {
 
         MediaButton {
             height: root.height
+            islandMode: root.isCenterSlot
         }
 
     }
