@@ -67,6 +67,11 @@ Item {
     // window holds the keyboard grab.
     property var barMenuFocusItem: null
 
+    // Only the window of the visible inline Wi-Fi prompt owns keyboard input.
+    // The owner item lets teardown on one screen leave another screen alone.
+    property Item wifiPasswordOwner: null
+    readonly property var wifiPasswordWindow: wifiPasswordOwner?.wifiPasswordWindow ?? null
+
     // True while any bar-attached menu (dashboard, calendar, control center,
     // ...) is visible.
     readonly property bool barAttachedMenuOpen: {

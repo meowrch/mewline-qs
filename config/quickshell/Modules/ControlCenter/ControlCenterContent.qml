@@ -16,6 +16,7 @@ ColumnLayout {
     // 2 bluetooth devices. Hosts bind it per widget id so wifiMenu and
     // bluetoothMenu land straight on their device list.
     property int initialPage: 0
+    property bool wifiInputEnabled: true
     readonly property bool isWidgetOpen: widget ? (widget.isOpen !== undefined ? widget.isOpen : true) : true
 
     // This instance is reused across open/close cycles and between widget ids,
@@ -57,6 +58,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         quickSettingsOpen: root.isWidgetOpen
+        wifiInputEnabled: root.wifiInputEnabled
         initialPage: root.initialPage
         notificationService: root.notificationService
         extraExpandedHeight: performanceWidget.implicitHeight + root.spacing

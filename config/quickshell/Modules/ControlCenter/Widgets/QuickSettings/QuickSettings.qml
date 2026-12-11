@@ -2,6 +2,7 @@ import "Components"
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import qs.Core
 import qs.Core.Components
@@ -13,6 +14,7 @@ Item {
     id: root
 
     property bool quickSettingsOpen: false
+    property bool wifiInputEnabled: true
     property var notificationService
     property int activePageIndex: 0
     // Page shown when the panel opens (0 main tiles, 1 wifi, 2 bluetooth);
@@ -20,8 +22,53 @@ Item {
     property int initialPage: 0
     property real extraExpandedHeight: 0
 
+    property var _passwordNetwork: null
+    readonly property var wifiHostWindow: root.QsWindow?.window ?? null
+    readonly property var wifiHostScreen: wifiHostWindow?.screen ?? null
+    readonly property bool wifiPageVisible: quickSettingsOpen && wifiInputEnabled && visible && enabled && activePageIndex === 1 && wifiControl.isActive && (wifiHostWindow?.backingWindowVisible ?? false) && wifiHostScreen !== null
+    readonly property var wifiPasswordWindow: wifiPageVisible && passwordLoader.status === Loader.Ready ? wifiHostWindow : null
+
+    function dismissWifiPassword() {
+        passwordLoader?.item?.clear();
+        root._passwordNetwork = null;
+    }
+
+    function selectWifiNetwork(network) {
+        if (!root.wifiPageVisible)
+            return;
+
+        root.dismissWifiPassword();
+        wifiControl.connectNetwork(network);
+    }
+
     function resetView() {
         root.activePageIndex = 0;
+    }
+
+    onWifiPageVisibleChanged: {
+        if (!wifiPageVisible)
+            root.dismissWifiPassword();
+    }
+    onWifiHostWindowChanged: root.dismissWifiPassword()
+    onWifiHostScreenChanged: root.dismissWifiPassword()
+    onWifiPasswordWindowChanged: {
+        if (wifiPasswordWindow)
+            AppState.wifiPasswordOwner = root;
+        else if (AppState.wifiPasswordOwner === root)
+            AppState.wifiPasswordOwner = null;
+    }
+    Component.onDestruction: {
+        if (AppState.wifiPasswordOwner === root)
+            AppState.wifiPasswordOwner = null;
+    }
+
+    Connections {
+        target: AppState
+
+        function onWifiPasswordOwnerChanged() {
+            if (AppState.wifiPasswordOwner && AppState.wifiPasswordOwner !== root && root._passwordNetwork)
+                root.dismissWifiPassword();
+        }
     }
 
     onQuickSettingsOpenChanged: {
@@ -87,6 +134,10 @@ Item {
                             if (!isActive && root.activePageIndex === 1)
                                 root.activePageIndex = 0;
 
+                        }
+                        onPasswordRequested: network => {
+                            if (root.wifiPageVisible)
+                                root._passwordNetwork = network;
                         }
                     }
 
@@ -247,6 +298,101 @@ Item {
 
             }
 
+            ThemedText {
+                Layout.fillWidth: true
+                visible: wifiControl.operationBusy || wifiControl.operationError !== ""
+                text: wifiControl.operationBusy ? (wifiControl.operation.startsWith("connect") ? "Connecting to Wi-Fi…" : "Updating Wi-Fi…") : wifiControl.operationError
+                color: wifiControl.operationBusy ? Theme.muted : Theme.accentComplementary
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
+            }
+
+            ThemedButton {
+                visible: wifiControl.canRetry && !passwordLoader.active
+                text: "Retry"
+                onClicked: wifiControl.retryConnection()
+            }
+
+            Loader {
+                id: passwordLoader
+
+                Layout.fillWidth: true
+                active: root._passwordNetwork !== null
+                visible: active
+                onLoaded: item.focusPassword()
+
+                sourceComponent: ColumnLayout {
+                    id: passwordForm
+
+                    spacing: Constants.sizeSm
+
+                    function focusPassword() {
+                        passwordInput.textField.forceActiveFocus();
+                    }
+
+                    function clear() {
+                        passwordInput.textField.clear();
+                        passwordInput._savedText = "";
+                        passwordInput.revealPassword = false;
+                    }
+
+                    function submit() {
+                        if (!root.wifiPasswordWindow || AppState.wifiPasswordOwner !== root || wifiControl.operationBusy || !passwordInput.text.length)
+                            return;
+
+                        const network = root._passwordNetwork;
+                        const password = passwordInput.text;
+                        root.dismissWifiPassword();
+                        wifiControl.connectWithPassword(network, password);
+                    }
+
+                    Keys.onEscapePressed: root.dismissWifiPassword()
+
+                    ThemedText {
+                        Layout.fillWidth: true
+                        text: root._passwordNetwork ? "Password for " + root._passwordNetwork.ssid : ""
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        font.bold: true
+                    }
+
+                    ThemedTextField {
+                        id: passwordInput
+
+                        isPassword: true
+                        showSubmitHint: false
+                        placeholderText: "Wi-Fi password"
+                        textField.inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+
+                        Connections {
+                            target: passwordInput.textField
+
+                            function onAccepted() {
+                                passwordForm.submit();
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight
+                        spacing: Constants.sizeSm
+
+                        ThemedButton {
+                            text: "Cancel"
+                            onClicked: root.dismissWifiPassword()
+                        }
+
+                        ThemedButton {
+                            text: "Connect"
+                            disabled: wifiControl.operationBusy || passwordInput.text.length === 0
+                            onClicked: passwordForm.submit()
+                        }
+                    }
+                }
+            }
+
             WifiList {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -255,11 +401,15 @@ Item {
                 isActive: wifiControl.isActive
                 wifiList: wifiControl.wifiList
                 isScanning: wifiControl.isScanning
-                onConnect: (ssid) => {
-                    return wifiControl.connect(ssid);
+                enabled: !wifiControl.operationBusy
+                onConnectRequested: network => root.selectWifiNetwork(network)
+                onDisconnectRequested: ssid => {
+                    root.dismissWifiPassword();
+                    wifiControl.runAction("disconnect", [ssid]);
                 }
-                onRefreshRequested: {
-                    wifiControl.scan(true);
+                onForgetRequested: (ssid, profileUuid) => {
+                    root.dismissWifiPassword();
+                    wifiControl.runAction("forget", [ssid, profileUuid]);
                 }
             }
 

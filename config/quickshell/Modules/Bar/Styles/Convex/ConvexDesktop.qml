@@ -30,7 +30,7 @@ PanelWindow {
     // On niri, attached menus need keyboard focus on their own surface.
     readonly property bool dashboardOpen: AppState.isWidgetOpen("dashboard")
     readonly property bool niriAttachedMenuOpen: CompositorService.isNiri && AppState.barAttachedMenuOpen
-    readonly property bool waylandNeedsFocus: root.isConvexMode && (dashboardOpen || niriAttachedMenuOpen || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
+    readonly property bool waylandNeedsFocus: root.isConvexMode && (dashboardOpen || niriAttachedMenuOpen || AppState.wifiPasswordWindow === root || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
     readonly property bool needsFocus: CompositorService.isX11 ? (root.isConvexMode && !DisplayProfileService.gameModeActive && AppState.barMenuOpen) : root.waylandNeedsFocus
 
     function triggerStyleSwitch() {

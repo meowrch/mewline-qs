@@ -1,63 +1,107 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
-import qs.Core
-import qs.Core.Components
 
 QuickSettingsTile {
     id: root
 
     property bool expanded: false
-    property bool isScanning: wifiScanProc.running
+    readonly property bool isScanning: wifiScanProc.running
     property var wifiList: []
     property string connectedSsid: "Disconnected"
-    property string currentSsid: {
-        if (!isActive)
-            return "Off";
-
-        return connectedSsid;
-    }
+    property string currentSsid: isActive ? connectedSsid : "Off"
     property bool isVisible: true
+    property string operation: ""
+    property string operationError: ""
+    property var retryNetwork: null
+    readonly property bool operationBusy: operation !== ""
+    readonly property bool canRetry: !operationBusy && isActive && retryNetwork !== null
+    readonly property var wifiCommand: ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py"]
 
-    function toggle() {
-        wifiSetProc.command = ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "toggle-radio"];
-        wifiSetProc.running = true;
-        root.isActive = !root.isActive;
-    }
+    signal passwordRequested(var network)
 
     function scan(forceRescan) {
         if (!root.isActive)
-            return ;
+            return;
 
-        let rescan = (forceRescan === undefined) ? true : forceRescan;
-        wifiScanProc.command = ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "scan", rescan ? "yes" : "no"];
-        wifiScanProc.running = false;
+        const rescan = forceRescan === undefined ? true : forceRescan;
+        wifiScanProc.command = root.wifiCommand.concat(["scan", rescan ? "yes" : "no"]);
         wifiScanProc.running = true;
     }
 
-    function connect(ssid) {
-        wifiConnectProc.command = ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "connect", ssid];
-        wifiConnectProc.running = true;
+    function connectNetwork(network) {
+        if (!network || !root.isActive || root.operationBusy || networkIsActive(network))
+            return;
+
+        root.operationError = "";
+        root.retryNetwork = null;
+        if (network.saved || network.auth === "open") {
+            root.runAction("connect", networkArgs(network), network);
+        } else if (network.auth === "personal") {
+            root.passwordRequested(network);
+        } else {
+            root.operationError = "This network requires a connection profile configured in network settings.";
+        }
+    }
+
+    function networkIsActive(network) {
+        return network.active || root.wifiList.some(candidate => candidate.active && candidate.ssid === network.ssid);
+    }
+
+    function networkArgs(network) {
+        return [network.ssid, network.security, network.saved ? "yes" : "no", network.profile_uuid, network.bssid];
+    }
+
+    function connectWithPassword(network, password) {
+        if (!network || network.saved || network.auth !== "personal" || !root.isActive || networkIsActive(network) || !password.length)
+            return;
+
+        root.runAction("connect-password", networkArgs(network), network, password);
+    }
+
+    function retryConnection() {
+        if (root.canRetry)
+            root.connectNetwork(root.retryNetwork);
+    }
+
+    function runAction(action, args, network, password) {
+        if (root.operationBusy)
+            return;
+
+        root.operationError = "";
+        root.retryNetwork = network || null;
+        root.operation = action;
+        wifiActionProc.command = root.wifiCommand.concat([action], args);
+        wifiActionProc.stdinEnabled = action === "connect-password";
+        wifiActionProc._pendingPassword = password ?? "";
+        wifiActionProc.running = true;
+    }
+
+    function finishAction(error) {
+        wifiActionProc._pendingPassword = "";
+        wifiActionProc.stdinEnabled = false;
+        const refreshList = root.operation !== "toggle-radio";
+        root.operationError = error;
+        if (!error)
+            root.retryNetwork = null;
+        root.operation = "";
+        wifiGetProc.running = true;
+        if (refreshList)
+            root.scan(false);
     }
 
     hasMenu: true
     icon: root.isActive ? "wifi" : "wifi-off"
     label: "Wi-Fi"
     subtitle: root.currentSsid
-    onClicked: root.toggle()
+    onClicked: root.runAction("toggle-radio", [])
     onExpandedChanged: {
         if (expanded)
             scan(true);
-
     }
     onIsActiveChanged: {
         if (isActive) {
-            scan(false);
-            if (expanded)
-                scan(true);
-
+            scan(expanded);
         } else {
             wifiList = [];
             connectedSsid = "Disconnected";
@@ -66,12 +110,6 @@ QuickSettingsTile {
     onIsVisibleChanged: {
         if (isVisible && isActive && root.wifiList.length === 0)
             scan(false);
-
-    }
-    Component.onCompleted: {
-        if (isActive && root.wifiList.length === 0)
-            scan(false);
-
     }
 
     Timer {
@@ -79,73 +117,74 @@ QuickSettingsTile {
         running: root.isVisible
         repeat: true
         triggeredOnStart: true
-        onTriggered: {
-            wifiGetProc.running = true;
-        }
+        onTriggered: wifiGetProc.running = true
     }
 
     Process {
         id: wifiGetProc
 
-        command: ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "status"]
-
-        stdout: SplitParser {
-            onRead: (data) => {
-                if (!data)
-                    return ;
-
+        command: root.wifiCommand.concat(["status"])
+        stdout: StdioCollector {
+            onStreamFinished: {
                 try {
-                    let st = JSON.parse(data.trim());
-                    root.isActive = st.radio;
+                    const st = JSON.parse(text);
+                    root.isActive = st.radio === true;
                     root.connectedSsid = st.connected_ssid || "Disconnected";
                 } catch (e) {
                 }
             }
-        }
-
-    }
-
-    Process {
-        id: wifiSetProc
-
-        onRunningChanged: {
-            if (!running)
-                wifiGetProc.running = true;
-
         }
     }
 
     Process {
         id: wifiScanProc
 
-        command: ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "scan"]
-
-        stdout: SplitParser {
-            onRead: (data) => {
-                if (!data)
-                    return ;
-
+        stdout: StdioCollector {
+            onStreamFinished: {
                 try {
-                    let list = JSON.parse(data.trim());
-                    if (Array.isArray(list))
+                    const list = JSON.parse(text);
+                    if (root.isActive && Array.isArray(list))
                         root.wifiList = list;
-
                 } catch (e) {
                 }
             }
         }
-
     }
 
     Process {
-        id: wifiConnectProc
+        id: wifiActionProc
 
-        onRunningChanged: {
-            if (!running) {
-                wifiGetProc.running = true;
-                root.scan(true);
+        property string _pendingPassword: ""
+
+        stdinEnabled: false
+        stdout: StdioCollector { id: actionOutput }
+
+        // Quickshell emits started from QProcess::started, with stdin open.
+        onStarted: {
+            if (!stdinEnabled)
+                return;
+
+            write(JSON.stringify(_pendingPassword) + "\n");
+            _pendingPassword = "";
+            stdinEnabled = false;
+        }
+
+        onExited: (code, status) => {
+            let error = "Could not complete the Wi-Fi action.";
+            try {
+                const result = JSON.parse(actionOutput.text);
+                if (code === 0 && status === 0 && result.success === true)
+                    error = "";
+                else if (typeof result.output === "string" && result.output.trim())
+                    error = result.output.trim();
+            } catch (e) {
             }
+            root.finishAction(error);
+        }
+        // FailedToStart emits runningChanged, but not exited.
+        onRunningChanged: {
+            if (!running && root.operationBusy)
+                root.finishAction("Could not start the Wi-Fi helper.");
         }
     }
-
 }

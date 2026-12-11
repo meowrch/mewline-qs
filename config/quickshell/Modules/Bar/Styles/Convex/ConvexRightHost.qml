@@ -296,6 +296,7 @@ Item {
                 Layout.fillHeight: true
                 widget: sidebarWindow
                 notificationService: root.notificationService
+                wifiInputEnabled: SettingsService.settingsLoaded && SettingsService.barConvexMode && !DisplayProfileService.gameModeActive
                 initialPage: root.displayedWidgetId === "wifiMenu" ? 1 : (root.displayedWidgetId === "bluetoothMenu" ? 2 : 0)
             }
 

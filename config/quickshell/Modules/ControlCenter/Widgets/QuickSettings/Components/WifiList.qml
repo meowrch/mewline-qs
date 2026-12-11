@@ -34,8 +34,9 @@ Rectangle {
         return res;
     }
 
-    signal connect(string ssid)
-    signal refreshRequested()
+    signal connectRequested(var network)
+    signal disconnectRequested(string ssid)
+    signal forgetRequested(string ssid, string profileUuid)
 
     function getWifiIcon(signal) {
         let sig = parseInt(signal) || 0;
@@ -159,19 +160,11 @@ Rectangle {
                             subtitleText: modelData.active ? ("Connected • " + (modelData.signal > 75 ? "Excellent signal" : (modelData.signal > 50 ? "Good signal" : "Weak signal"))) : (modelData.signal > 75 ? "Excellent signal" : (modelData.signal > 50 ? "Good signal" : "Weak signal"))
                             iconName: root.getWifiIcon(modelData.signal)
                             isActive: modelData.active
-                            canForget: true
-                            onClicked: root.connect(modelData.ssid)
-                            onActionClicked: {
-                                settingsProc.running = true;
-                            }
-                            onDisconnectClicked: {
-                                disconnectProc.command = ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "disconnect", modelData.ssid];
-                                disconnectProc.running = true;
-                            }
-                            onForgetClicked: {
-                                forgetProc.command = ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/wifi.py", "forget", modelData.ssid];
-                                forgetProc.running = true;
-                            }
+                            canForget: Boolean(modelData.profile_uuid)
+                            onClicked: root.connectRequested(modelData)
+                            onActionClicked: settingsProc.running = true
+                            onDisconnectClicked: root.disconnectRequested(modelData.ssid)
+                            onForgetClicked: root.forgetRequested(modelData.ssid, modelData.profile_uuid)
                         }
 
                     }
@@ -204,7 +197,7 @@ Rectangle {
                             subtitleText: modelData.signal > 75 ? "Excellent signal" : (modelData.signal > 50 ? "Good signal" : "Weak signal")
                             iconName: root.getWifiIcon(modelData.signal)
                             isActive: false
-                            onClicked: root.connect(modelData.ssid)
+                            onClicked: root.connectRequested(modelData)
                         }
 
                     }
@@ -221,26 +214,6 @@ Rectangle {
         id: settingsProc
 
         command: ["nm-connection-editor"]
-    }
-
-    Process {
-        id: disconnectProc
-
-        onRunningChanged: {
-            if (!running)
-                root.refreshRequested();
-
-        }
-    }
-
-    Process {
-        id: forgetProc
-
-        onRunningChanged: {
-            if (!running)
-                root.refreshRequested();
-
-        }
     }
 
     transform: Translate {

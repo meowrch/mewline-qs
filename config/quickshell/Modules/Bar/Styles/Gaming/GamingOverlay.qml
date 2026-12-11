@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Services.SystemTray as QSSysTray
 import Quickshell.Wayland
 import qs.Core
@@ -43,7 +44,8 @@ PanelWindow {
     readonly property bool hasAnyOpen: isControlCenter || isNotificationsCenter || isDashboard || isMusic || isCalendar || isSystemUsage || isLauncher || isClipboard || isWallpaper || isPowerMenu || isTray
     readonly property bool drawerNeedsFocus: isLauncher || isClipboard || isWallpaper || isPowerMenu
     readonly property bool niriAttachedMenuOpen: CompositorService.isNiri && hasAnyOpen && !drawerNeedsFocus
-    readonly property bool needsFocus: drawerNeedsFocus || niriAttachedMenuOpen
+    readonly property bool wifiPasswordFocus: root.isControlCenter && AppState.wifiPasswordWindow === root
+    readonly property bool needsFocus: drawerNeedsFocus || niriAttachedMenuOpen || wifiPasswordFocus
     readonly property int activeTrayIndex: {
         let targetId = AppState.activeWidget && AppState.activeWidget.startsWith("systemTray_") ? AppState.activeWidget : "";
         if (targetId && targetId.startsWith("systemTray_")) {
@@ -136,7 +138,17 @@ PanelWindow {
     Binding {
         target: CompositorService.isWayland ? root.WlrLayershell : null
         property: "keyboardFocus"
-        value: root.needsFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        value: !root.needsFocus ? WlrKeyboardFocus.None : (CompositorService.isHyprland && root.wifiPasswordFocus && !root.drawerNeedsFocus ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+    }
+
+    Loader {
+        active: CompositorService.isHyprland
+
+        sourceComponent: HyprlandFocusGrab {
+            active: root.wifiPasswordFocus && !root.drawerNeedsFocus
+            windows: [root]
+            onCleared: AppState.closeWidget("controlCenter")
+        }
     }
 
     onNeedsFocusChanged: {
@@ -145,6 +157,7 @@ PanelWindow {
                 CompositorService.captureFocus();
                 activateTimer.restart();
             } else {
+                activateTimer.stop();
                 CompositorService.restoreFocus();
             }
         }

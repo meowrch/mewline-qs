@@ -15,7 +15,7 @@ PanelWindow {
     readonly property bool isGameMode: DisplayProfileService.gameModeActive
     // Menus hosted by ConvexDesktop must receive keyboard focus there,
     // not on this input-masked proxy.
-    readonly property bool menuHandledByDesktop: SettingsService.barConvexMode && (AppState.isFocusWidgetOpen || AppState.isWidgetOpen("dashboard") || (CompositorService.isNiri && AppState.barAttachedMenuOpen))
+    readonly property bool menuHandledByDesktop: SettingsService.barConvexMode && (AppState.isFocusWidgetOpen || AppState.isWidgetOpen("dashboard") || AppState.wifiPasswordWindow !== null || (CompositorService.isNiri && AppState.barAttachedMenuOpen))
     // While any bar-attached menu (dashboard, calendar, control center, ...)
     // is open this window holds the keyboard and routes keys through the
     // proxy below. Closing is always one step away: Escape bind +
@@ -28,21 +28,12 @@ PanelWindow {
 
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
-    focusable: false
-    // OnDemand keyboard through the layer shell while a menu is open — set
-    // imperatively (the attached object does not exist on X11).
-    onNeedsFocusChanged: Qt.callLater(root.updateWaylandKeyboardFocus)
-
-    function updateWaylandKeyboardFocus() {
-        const win = root.QsWindow.window;
-        if (!win)
-            return ;
-
-        const layershell = win.WlrLayershell;
-        if (!layershell)
-            return ;
-
-        layershell.keyboardFocus = root.needsFocus ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None;
+    // Only the layer shell sets Wayland keyboard interactivity; writing
+    // PanelWindow.focusable there can overwrite this on a focus handoff.
+    Binding {
+        target: CompositorService.isWayland ? root.WlrLayershell : null
+        property: "keyboardFocus"
+        value: root.needsFocus ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     }
 
     // Keyboard proxy for bar menus. While a menu is open the window holds
