@@ -14,10 +14,12 @@ Rectangle {
     property QtObject mainBar: null
     property real sidePadding: Constants.size3Xl
     property real contentMargin: Constants.sizeLg
-    // Tray is hidden behind the chevron: the chevron reveals the tray
-    // island next to the workspaces, clicking it again collapses it.
     property bool trayOpen: false
+    readonly property bool compactTray: SettingsService.trayDisplayMode !== "regular"
+    readonly property bool trayRevealed: !compactTray || trayOpen
     readonly property real targetWidth: contentRow.implicitWidth + root.sidePadding
+
+    onCompactTrayChanged: trayOpen = false
 
     height: parent ? parent.height : implicitHeight
     width: targetWidth
@@ -38,6 +40,7 @@ Rectangle {
             readonly property bool isHovered: chevronArea.containsMouse
             readonly property bool isPressed: chevronArea.pressed
 
+            visible: root.compactTray
             implicitHeight: SettingsService.barWidgetHeight
             implicitWidth: implicitHeight
             width: implicitWidth
@@ -164,22 +167,32 @@ Rectangle {
             position: "left"
             // Reserve room for the center drawer without reading this section's
             // width: doing so would form a binding loop.
-            maxWidth: root.mainBar ? Math.min(180, Math.max(0, root.mainBar.centerX - root.sidePadding - trayChevron.implicitWidth - mewlineBtn.implicitWidth - workspacesWidget.implicitWidth - (desktopButton.visible ? desktopButton.implicitWidth + contentRow.spacing : 0) - (root.trayOpen ? trayGroup.implicitWidth : 0) - contentRow.spacing * 5 - 16)) : 128
+            maxWidth: {
+                if (!root.mainBar)
+                    return 128;
+
+                const gap = contentRow.spacing;
+                let occupied = mewlineBtn.implicitWidth + workspacesWidget.implicitWidth + 2 * gap;
+                if (root.compactTray)
+                    occupied += trayChevron.implicitWidth + gap;
+                if (desktopButton.visible)
+                    occupied += desktopButton.implicitWidth + gap;
+                if ((root.trayRevealed || trayGroup.visible) && trayGroup.implicitWidth > 0)
+                    occupied += trayGroup.implicitWidth + gap;
+                return Math.min(180, Math.max(0, root.mainBar.centerX - root.sidePadding - occupied - 16));
+            }
         }
 
-        // System tray island: revealed next to the workspaces while the
-        // chevron is open. The width reveal follows the shell's indicator
-        // pattern (animated Layout.preferredWidth + fade, clip keeps the
-        // row hidden while collapsed).
+        // The group's animated width and opacity keep the compact reveal smooth.
         SystemTrayGroup {
             id: trayGroup
 
             forceHide: false
             hasBackground: true
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: root.trayOpen ? trayGroup.implicitWidth : 0
-            opacity: root.trayOpen ? 1 : 0
-            enabled: root.trayOpen
+            Layout.preferredWidth: root.trayRevealed ? trayGroup.implicitWidth : 0
+            opacity: root.trayRevealed ? 1 : 0
+            enabled: root.trayRevealed
         }
 
     }

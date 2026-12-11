@@ -36,6 +36,7 @@ Item {
     // Workspace indicator style: "dots" (minimal) or "numbers" (mini
     // capsules with the workspace number).
     property string workspaceDisplayMode: "dots"
+    property string trayDisplayMode: "compact"
     property string deviceBatteryPosition: "left"
     property string deviceBatteryDisplayMode: "auto"
     property bool deviceBatteryUseBatteryHub: true
@@ -200,6 +201,10 @@ Item {
             saveSettings();
 
     }
+    onTrayDisplayModeChanged: {
+        if (settingsLoaded)
+            saveSettings();
+    }
     onDeviceBatteryPositionChanged: {
         if (settingsLoaded)
             saveSettings();
@@ -324,6 +329,7 @@ Item {
                 "barStyle": settingsService.barStyle,
                 "numberOfWorkspaces": settingsService.numberOfWorkspaces,
                 "workspaceDisplayMode": settingsService.workspaceDisplayMode,
+                "trayDisplayMode": settingsService.trayDisplayMode,
                 "deviceBatteryPosition": settingsService.deviceBatteryPosition,
                 "deviceBatteryDisplayMode": settingsService.deviceBatteryDisplayMode,
                 "deviceBatteryUseBatteryHub": settingsService.deviceBatteryUseBatteryHub
@@ -481,6 +487,8 @@ fi"];
                             settingsService.numberOfWorkspaces = prefs.numberOfWorkspaces;
                         if (["dots", "numbers"].indexOf(prefs.workspaceDisplayMode) !== -1)
                             settingsService.workspaceDisplayMode = prefs.workspaceDisplayMode;
+                        if (["regular", "compact"].indexOf(prefs.trayDisplayMode) !== -1)
+                            settingsService.trayDisplayMode = prefs.trayDisplayMode;
                         if (["left", "right", "off"].indexOf(prefs.deviceBatteryPosition) !== -1)
                             settingsService.deviceBatteryPosition = prefs.deviceBatteryPosition;
                         if (["auto", "percent", "bar"].indexOf(prefs.deviceBatteryDisplayMode) !== -1)

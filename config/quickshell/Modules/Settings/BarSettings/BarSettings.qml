@@ -75,6 +75,19 @@ AppContainer {
     }
 
     AppGroup {
+        title: "System Tray"
+        icon: "apps"
+
+        SettingSegmented {
+            label: "Display"
+            description: "Always show tray icons, or hide them behind a chevron"
+            currentValue: SettingsService.trayDisplayMode
+            model: [{text: "Regular", value: "regular"}, {text: "Compact", value: "compact"}]
+            onActivated: value => SettingsService.trayDisplayMode = value
+        }
+    }
+
+    AppGroup {
         title: "Workspaces"
         icon: "slider"
 
