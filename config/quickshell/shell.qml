@@ -86,6 +86,37 @@ ShellRoot {
         }
     }
 
+    // Shared state for the rofi control center and the desktop scripts
+    // (night-light.sh, dnd-toggle.sh): they query and toggle through this
+    // handler while quickshell runs, so the bar, the widget and the menu all
+    // show the same answer. The state after the action is returned as "on"
+    // or "off".
+    IpcHandler {
+        target: "controlcenter"
+
+        function dnd(action: string): string {
+            if (action === "on")
+                globalNotificationService.dndEnabled = true;
+            else if (action === "off")
+                globalNotificationService.dndEnabled = false;
+            else if (action === "toggle")
+                globalNotificationService.dndEnabled = !globalNotificationService.dndEnabled;
+
+            return globalNotificationService.dndEnabled ? "on" : "off";
+        }
+
+        function nightLight(action: string): string {
+            if (action === "on")
+                DisplayProfileService.nightLightActive = true;
+            else if (action === "off")
+                DisplayProfileService.nightLightActive = false;
+            else if (action === "toggle")
+                DisplayProfileService.nightLightActive = !DisplayProfileService.nightLightActive;
+
+            return DisplayProfileService.nightLightActive ? "on" : "off";
+        }
+    }
+
     Loader {
         active: DesktopModeService.available
 
@@ -99,6 +130,27 @@ ShellRoot {
 
     NotificationService {
         id: globalNotificationService
+    }
+
+    // DND lives in NotificationService at runtime and in the settings store
+    // between runs. Two one-way mirrors keep them equal without binding the
+    // property, so the bar widget, the IPC handler and the prefs file agree.
+    Connections {
+        target: globalNotificationService
+
+        function onDndEnabledChanged() {
+            if (SettingsService.dndEnabled !== globalNotificationService.dndEnabled)
+                SettingsService.dndEnabled = globalNotificationService.dndEnabled;
+        }
+    }
+
+    Connections {
+        target: SettingsService
+
+        function onDndEnabledChanged() {
+            if (globalNotificationService.dndEnabled !== SettingsService.dndEnabled)
+                globalNotificationService.dndEnabled = SettingsService.dndEnabled;
+        }
     }
 
     PanelWindow {

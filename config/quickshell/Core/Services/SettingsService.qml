@@ -44,6 +44,9 @@ Item {
     // wallpaper settings page; absolute paths are preferred, "~" is expanded
     // by resolveWallpaperFolder() before it reaches any command.
     property string wallpaperFolder: Quickshell.env("HOME") + "/.local/share/wallpapers"
+    // Do-not-disturb, mirrored from NotificationService so the rofi control
+    // center and the next login see the same state as the bar.
+    property bool dndEnabled: false
 
     function resolveWallpaperFolder() {
         let folder = wallpaperFolder;
@@ -222,6 +225,11 @@ Item {
             saveSettings();
 
     }
+    onDndEnabledChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
 
     // Wallpaper preferences live on HyprlandService and the UI writes them
     // there directly, so without this watcher they would never reach the
@@ -302,6 +310,7 @@ Item {
                 "musicPlayerCommand": settingsService.musicPlayerCommand,
                 "launcherBrowser": settingsService.launcherBrowser,
                 "nightLightActive": DisplayProfileService.nightLightActive,
+                "dndEnabled": settingsService.dndEnabled,
                 "caffeineActive": DisplayProfileService.caffeineActive,
                 "gameModeActive": DisplayProfileService.gameModeActive,
                 "nightLightTemperature": DisplayProfileService.nightLightTemperature,
@@ -402,6 +411,9 @@ fi"];
 
                         if (prefs.nightLightActive !== undefined)
                             DisplayProfileService.nightLightActive = prefs.nightLightActive;
+
+                        if (prefs.dndEnabled !== undefined)
+                            settingsService.dndEnabled = prefs.dndEnabled;
 
                         if (prefs.caffeineActive !== undefined)
                             DisplayProfileService.caffeineActive = prefs.caffeineActive;
