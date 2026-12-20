@@ -9,7 +9,7 @@
 
 <br>
 
-[![Version](https://img.shields.io/badge/version-2.12.0-fab387?labelColor=1C2325&style=for-the-badge)]
+[![Version](https://img.shields.io/badge/version-2.13.0-fab387?labelColor=1C2325&style=for-the-badge)]
 [![Issues](https://img.shields.io/github/issues/meowrch/mewline-qs?color=ffb29b&labelColor=1C2325&style=for-the-badge)](https://github.com/meowrch/mewline-qs/issues)
 [![License](https://img.shields.io/github/license/meowrch/mewline-qs?color=FCA2AA&labelColor=1C2325&style=for-the-badge)](./LICENSE)
 
@@ -62,8 +62,8 @@
 | **Лончер** | приложения, файлы и команды шелла | Super + Alt + A |
 | **Дашборд** | информация о системе, обновления meowrch, цитаты | Super + Alt + I |
 | **Дата и уведомления** | большие часы, календарь, история уведомлений | Super + Alt + D |
-| **Контроль центр** | wifi, bluetooth, night light, DND, запись, слайдеры | Super + Alt + B |
-| **Wi-Fi сети** | сразу к списку сетей | Super + Alt + N |
+| **Контроль центр** | сеть (Wi-Fi и Ethernet), bluetooth, night light, DND, запись, слайдеры | Super + Alt + B |
+| **Сеть** | Wi-Fi и Ethernet: адаптеры, IP/скорость, connect/disconnect | Super + Alt + N |
 | **Bluetooth** | сопряжённые и доступные устройства | Super + Alt + B |
 | **Музыка** | MPRIS-плеер с визуализатором cava | Super + Alt + M |
 | **Нагрузка системы** | графики CPU / RAM / GPU / дисков | Super + Alt + U |
@@ -152,7 +152,7 @@ qs ipc call osd showVolume 40 false
 | Дашборд / информация о системе | Super + Alt + I |
 | Дата и уведомления | Super + Alt + D |
 | Контроль центр | Super + Alt + B |
-| Wi-Fi сети | Super + Alt + N |
+| Сеть (Wi-Fi / Ethernet) | Super + Alt + N |
 | История буфера обмена | Super + Alt + V |
 | Обои | Super + Alt + W |
 | Темы Pawlette | Super + Alt + T |

@@ -9,7 +9,7 @@
 
 <br>
 
-[![Version](https://img.shields.io/badge/version-2.12.0-fab387?labelColor=1C2325&style=for-the-badge)]
+[![Version](https://img.shields.io/badge/version-2.13.0-fab387?labelColor=1C2325&style=for-the-badge)]
 [![Issues](https://img.shields.io/github/issues/meowrch/mewline-qs?color=ffb29b&labelColor=1C2325&style=for-the-badge)](https://github.com/meowrch/mewline-qs/issues)
 [![License](https://img.shields.io/github/license/meowrch/mewline-qs?color=FCA2AA&labelColor=1C2325&style=for-the-badge)](./LICENSE)
 
@@ -62,8 +62,8 @@
 | **App launcher** | applications, files and shell commands | Super + Alt + A |
 | **Dashboard** | system info, meowrch updates, quotes | Super + Alt + I |
 | **Date & notifications** | big clock, calendar, notification history | Super + Alt + D |
-| **Control center** | wifi, bluetooth, night light, DND, recorders, sliders | Super + Alt + B |
-| **Wi-Fi networks** | straight to the network list | Super + Alt + N |
+| **Control center** | network (Wi-Fi & Ethernet), bluetooth, night light, DND, recorders, sliders | Super + Alt + B |
+| **Network** | Wi-Fi and Ethernet: adapters, IP/speed, connect/disconnect | Super + Alt + N |
 | **Bluetooth** | paired & available devices | Super + Alt + B |
 | **Music** | MPRIS player with cava visualizer | Super + Alt + M |
 | **System usage** | CPU / RAM / GPU / disks gauges | Super + Alt + U |
@@ -152,7 +152,7 @@ qs ipc call osd showVolume 40 false
 | Dashboard / system info | Super + Alt + I |
 | Date & notifications | Super + Alt + D |
 | Control center | Super + Alt + B |
-| Wi-Fi networks | Super + Alt + N |
+| Network (Wi-Fi / Ethernet) | Super + Alt + N |
 | Clipboard history | Super + Alt + V |
 | Wallpapers | Super + Alt + W |
 | Pawlette themes | Super + Alt + T |
