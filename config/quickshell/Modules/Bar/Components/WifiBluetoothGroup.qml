@@ -4,14 +4,19 @@ import qs.Core
 import qs.Core.Components
 import qs.Core.Services
 
-// Single island holding the wifi and bluetooth indicators side by side.
-// The whole capsule is one button: it opens the control center, which owns
-// the network / bluetooth sections. Icons only reflect connection state.
+// Single island holding the network (ethernet / wifi) and bluetooth
+// indicators side by side. The whole capsule is one button: it opens the
+// control center, which owns the network / bluetooth sections. Icons only
+// reflect connection state.
 Rectangle {
     id: root
 
     property bool isHovered: capsuleMouse.containsMouse
-    readonly property bool wifiConnected: ConnectivityService.networkConnected
+    readonly property bool wifiConnected: ConnectivityService.wifiConnected
+    readonly property bool ethernetConnected: ConnectivityService.ethernetConnected
+    // Wired takes priority: when Ethernet is up the bar shows only its icon,
+    // since traffic does not run over Wi-Fi at the same time.
+    readonly property bool showEthernet: ethernetConnected
     readonly property bool btConnected: ConnectivityService.bluetoothConnected
     readonly property bool btPowered: ConnectivityService.bluetoothPowered
 
@@ -32,6 +37,15 @@ Rectangle {
         spacing: Constants.size3Xs
 
         SvgIcon {
+            visible: root.showEthernet
+            icon: ConnectivityService.ethernetIcon
+            iconSize: Constants.sizeMd
+            flat: true
+            iconColor: root.isHovered ? Theme.accent : Theme.fg
+        }
+
+        SvgIcon {
+            visible: !root.showEthernet
             icon: ConnectivityService.wifiIcon
             iconSize: Constants.sizeMd
             flat: true

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Core.Services
 
 QuickSettingsTile {
     id: root
@@ -91,10 +92,22 @@ QuickSettingsTile {
     }
 
     hasMenu: true
-    icon: root.isActive ? "wifi" : "wifi-off"
-    label: "Wi-Fi"
-    subtitle: root.currentSsid
-    onClicked: root.runAction("toggle-radio", [])
+    menuWhenInactive: true
+    // The tile covers both wired and wireless networking, so it shows the
+    // active uplink: Ethernet wins when connected, otherwise Wi-Fi state.
+    readonly property bool ethernetConnected: ConnectivityService.ethernetConnected
+    readonly property string ethernetName: ConnectivityService.ethernetConnection !== "" ? ConnectivityService.ethernetConnection : ConnectivityService.ethernetDevice
+    icon: root.ethernetConnected ? "ethernet" : (root.isActive ? "wifi" : "wifi-off")
+    label: "Network"
+    subtitle: root.ethernetConnected ? root.ethernetName : root.currentSsid
+    // Icon click toggles the Wi-Fi radio; with Ethernet up the icon shows the
+    // wired link, so it opens the network page instead of toggling Wi-Fi.
+    onClicked: {
+        if (root.ethernetConnected)
+            root.menuClicked();
+        else
+            root.runAction("toggle-radio", []);
+    }
     onExpandedChanged: {
         if (expanded)
             scan(true);
