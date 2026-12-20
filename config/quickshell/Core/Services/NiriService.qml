@@ -63,6 +63,17 @@ Item {
     // wallpaper transition target.
     property int maxMonitorRefresh: 60
 
+    // Output that owns the focused workspace. niri has no per-output focus
+    // flag, but exactly one workspace carries is_focused.
+    readonly property string focusedOutput: {
+        for (let i = 0; i < _rawWorkspaces.length; i++) {
+            if (_rawWorkspaces[i] && _rawWorkspaces[i].is_focused)
+                return _rawWorkspaces[i].output || "";
+
+        }
+        return "";
+    }
+
     // Raw IPC state (not normalized).
     property var _rawWorkspaces: [] // niri Workspace objects
     property var _windows: ({}) // window id (as string) -> Window object

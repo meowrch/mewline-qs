@@ -12,6 +12,16 @@ Item {
 
     property var notificationService: null
     property QtObject mainBar: null
+    // Menus/expanded center belong to the active screen only.
+    property bool hostScreen: true
+    // Notification popups may render on several screens: every selected
+    // screen gets the popup, one of them (notifOwner) drives its lifecycle.
+    property bool notifHost: true
+    property bool notifOwner: true
+    // OSD (volume, brightness, ...) hosting, independent of menus.
+    property bool osdHost: true
+    // Monitor name, used for per-screen notification lock scopes.
+    property string screenName: ""
     property real extraPadding: Constants.size3Xl
     property bool enableShadow: true
     // Flare & padding specifications matching Convex notch
@@ -21,11 +31,11 @@ Item {
     readonly property int totalHorizPadding: (flareW + contentPadding) * 2
     readonly property int totalVertPadding: contentPadding * 2
     // State & mode flags
-    readonly property bool hasActiveNotifications: notifLayer.hasActiveNotifications
+    readonly property bool hasActiveNotifications: root.notifHost && notifLayer.hasActiveNotifications
     property real notifProgress: (hasActiveNotifications && !notifLayer.isRemovingNotif) ? 1 : 0
-    readonly property bool hasActiveOsd: OsdService.isOpen && !hasActiveNotifications && !isOpen
+    readonly property bool hasActiveOsd: root.osdHost && OsdService.isOpen && !hasActiveNotifications && !isOpen
     property real osdProgress: hasActiveOsd ? 1 : 0
-    readonly property bool isCenterExpanded: SettingsService.barConvexMode && (AppState.isWidgetOpen("music") || AppState.isWidgetOpen("calendar") || AppState.isWidgetOpen("systemUsage"))
+    readonly property bool isCenterExpanded: root.hostScreen && SettingsService.barConvexMode && (AppState.isWidgetOpen("music") || AppState.isWidgetOpen("calendar") || AppState.isWidgetOpen("systemUsage"))
     readonly property string activeContentType: AppState.isWidgetOpen("music") ? "music" : (AppState.isWidgetOpen("calendar") ? "calendar" : (AppState.isWidgetOpen("systemUsage") ? "systemUsage" : ""))
     property bool isOpen: false
     property bool isClosing: false
@@ -81,7 +91,7 @@ Item {
         if (height > 0)
             AppState.barConvexHeight = height;
 
-        if (SettingsService.barConvexMode) {
+        if (SettingsService.barConvexMode && root.notifOwner) {
             let active = hasActiveNotifications && !notifLayer.isRemovingNotif;
             AppState.hasActiveNotification = active;
             AppState.activeNotificationWidth = active ? notifW : 0;
@@ -197,6 +207,8 @@ Item {
         id: notifLayer
 
         notificationService: root.notificationService
+        mirror: !root.notifOwner
+        screenName: root.screenName
         flareW: root.flareW
         isExpandedOpen: root.isOpen
         openProgress: root.openProgress

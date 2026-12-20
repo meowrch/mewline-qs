@@ -15,23 +15,39 @@ PanelWindow {
     required property var notificationService
     property bool isShellReady: false
     property string activeBarStyle: "convex"
+    // Screen this surface is pinned to. Drawers, panels and the dock only
+    // render on the active screen; elsewhere the frame stays empty so the
+    // menu never shows up twice.
+    property var screenInfo: null
+    property bool menuHost: true
+    // False on screens whose bar is turned off by the monitor selection.
+    property bool barEnabled: true
+    // Notification popup hosting (mirror screens show the same popup; the
+    // owner drives its lifecycle) and OSD hosting.
+    property bool notifHost: true
+    property bool notifOwner: true
+    property bool osdHost: true
     // The cached settings are read asynchronously, so barStyle still holds its
     // "convex" default for the first frames. Require settingsLoaded so the
     // convex surface (content and mask) never flashes before the saved style
     // is known.
-    readonly property bool isConvexMode: SettingsService.settingsLoaded && SettingsService.barConvexMode && !DisplayProfileService.gameModeActive
+    readonly property bool isConvexMode: SettingsService.settingsLoaded && SettingsService.barConvexMode && !DisplayProfileService.gameModeActive && barEnabled
+    // Frame and drawer host: the active screen owns all shared menus.
+    readonly property bool hostActive: menuHost && isConvexMode
     readonly property bool isExiting: !isConvexMode
     property int barHeight: BarStyleConfig.barHeight("convex")
     property real animatedBarHeight: barHeight
     property int bezelSize: Constants.sizeXs
     property bool hasFullscreen: CompositorService.hasFullscreen
     property real fsTransitionProg: hasFullscreen ? 0 : 1
-    readonly property bool showDock: isConvexMode && !hasFullscreen && DesktopModeService.modeActive
+    readonly property bool showDock: hostActive && !hasFullscreen && DesktopModeService.modeActive
     // On niri, attached menus need keyboard focus on their own surface.
     readonly property bool dashboardOpen: AppState.isWidgetOpen("dashboard")
     readonly property bool niriAttachedMenuOpen: CompositorService.isNiri && AppState.barAttachedMenuOpen
-    readonly property bool waylandNeedsFocus: root.isConvexMode && (dashboardOpen || niriAttachedMenuOpen || AppState.wifiPasswordWindow === root || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
-    readonly property bool needsFocus: CompositorService.isX11 ? (root.isConvexMode && !DisplayProfileService.gameModeActive && AppState.barMenuOpen) : root.waylandNeedsFocus
+    readonly property bool waylandNeedsFocus: root.hostActive && (dashboardOpen || niriAttachedMenuOpen || AppState.wifiPasswordWindow === root || (AppState.isFocusWidgetOpen && convexPanels.hasAnyDrawerOpen))
+    readonly property bool needsFocus: CompositorService.isX11 ? (root.hostActive && !DisplayProfileService.gameModeActive && AppState.barMenuOpen) : root.waylandNeedsFocus
+
+    screen: root.screenInfo
 
     function triggerStyleSwitch() {
         root.activeBarStyle = SettingsService.barStyle;
@@ -76,8 +92,9 @@ PanelWindow {
         onTriggered: {
             // requestActivate alone cannot reach an unmanaged dock window
             // (nobody answers the ICCCM activation request on bspwm) — the
-            // direct SetInputFocus through the tagged name does.
-            CompositorService.activateWindowByTitle("mewline-drawers");
+            // direct SetInputFocus through the per-monitor tagged name does.
+            const screen = root.screenInfo ? root.screenInfo.name : "";
+            CompositorService.activateWindowByTitle(screen !== "" ? "mewline-drawers-" + screen : "mewline-drawers");
         }
     }
 
@@ -91,7 +108,7 @@ PanelWindow {
     // Leave Escape to the drawer's focused content while it is open.
     Shortcut {
         sequence: "Escape"
-        enabled: root.isConvexMode && (CompositorService.isX11 ? AppState.barMenuOpen : (CompositorService.isNiri ? root.niriAttachedMenuOpen && !AppState.isFocusWidgetOpen : root.dashboardOpen))
+        enabled: root.hostActive && (CompositorService.isX11 ? AppState.barMenuOpen : (CompositorService.isNiri ? root.niriAttachedMenuOpen && !AppState.isFocusWidgetOpen : root.dashboardOpen))
         onActivated: AppState.closeAllWidgets()
     }
     onVisibleChanged: {
@@ -160,6 +177,7 @@ PanelWindow {
     }
 
     ConvexExclusions {
+        screenInfo: root.screenInfo
         hasFullscreen: root.hasFullscreen
         barHeight: root.barHeight
         bezelSize: root.bezelSize
@@ -190,6 +208,10 @@ PanelWindow {
 
             z: 1
             anchors.fill: parent
+            // Menus are singletons in AppState: only the host screen may
+            // render them, otherwise every bar would show the same drawer.
+            visible: root.menuHost
+            enabled: root.menuHost
             barHeight: root.barHeight
             bezelSize: root.bezelSize
             notificationService: root.notificationService
@@ -239,6 +261,14 @@ PanelWindow {
                 onLoaded: {
                     if (item) {
                         item.notificationService = root.notificationService;
+                        // Bindings, not one-shot assignments: the active screen
+                        // (and therefore menuHost) changes at runtime when a
+                        // menu is opened on another monitor.
+                        item.hostScreen = Qt.binding(() => root.menuHost);
+                        item.notifHost = Qt.binding(() => root.notifHost);
+                        item.notifOwner = Qt.binding(() => root.notifOwner);
+                        item.osdHost = Qt.binding(() => root.osdHost);
+                        item.screenName = Qt.binding(() => root.screenInfo ? root.screenInfo.name : "");
                         item.mainPanelWidget = Qt.binding(() => {
                             return convexPanels.dashboardWidget;
                         });
@@ -369,7 +399,7 @@ PanelWindow {
 
         // Active Panels Overlay (Full Screen for Clicks/Focus)
         Region {
-            property bool isActive: root.isConvexMode && (convexPanels.hasAnyPanelOpen || convexPanels.isConvexCenterOpen)
+            property bool isActive: root.menuHost && root.isConvexMode && (convexPanels.hasAnyPanelOpen || convexPanels.isConvexCenterOpen)
 
             x: 0
             y: 0

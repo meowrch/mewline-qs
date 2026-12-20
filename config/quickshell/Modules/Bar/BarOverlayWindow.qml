@@ -11,6 +11,10 @@ PanelWindow {
 
     required property var notificationService
     required property PanelWindow barSurface
+    // Screen this bar lives on. Only the active screen renders menus; the
+    // others keep the strip mapped but click-through for popups.
+    property var screenInfo: null
+    property bool menuHost: true
     // Game Mode is handled by its own surfaces.
     readonly property bool isGameMode: DisplayProfileService.gameModeActive
     // Menus hosted by ConvexDesktop must receive keyboard focus there,
@@ -23,8 +27,10 @@ PanelWindow {
     // Wayland-only mechanics: on X11 the attached menus live in the
     // ConvexDesktop window (which handles its own focus) and Escape comes
     // from the sxhkd bind calling the barscape IPC target.
-    readonly property bool menuKeyboardGrab: CompositorService.isWayland && !root.isGameMode && AppState.barMenuOpen && !menuHandledByDesktop
+    readonly property bool menuKeyboardGrab: CompositorService.isWayland && !root.isGameMode && root.menuHost && AppState.barMenuOpen && !menuHandledByDesktop
     readonly property bool needsFocus: menuKeyboardGrab
+
+    screen: root.screenInfo
 
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"

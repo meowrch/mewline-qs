@@ -9,6 +9,19 @@ Item {
     id: root
 
     property var notificationService: null
+    // True on the screen that renders the shared menu state (drawers,
+    // panels). Other screens keep the bar strip only.
+    property bool hostScreen: true
+    // Notification popup hosting: true on every screen selected in the
+    // notification-monitor setting; `notifOwner` marks the one screen that
+    // drives the shared notification lifecycle.
+    property bool notifHost: true
+    property bool notifOwner: true
+    // OSD hosting (volume, brightness, caps lock, ...).
+    property bool osdHost: true
+    // Screen name of this bar instance — stamped into MonitorService on any
+    // pointer press so menus open on the monitor that was actually clicked.
+    property string screenName: ""
     property var mainPanelWidget: null
     property var controlCenterWidget: null
     property var notificationsCenterWidget: null
@@ -26,6 +39,26 @@ Item {
     anchors.left: parent.left
     anchors.right: parent.right
     height: root.baseBarHeight
+
+    // Passive hover tracker: records which screen the user is interacting
+    // with. HoverHandler never accepts pointer events, so clicks still reach
+    // the buttons below (PointHandler took the grab and broke every click).
+    HoverHandler {
+        id: screenStamp
+
+        onHoveredChanged: {
+            if (hovered)
+                MonitorService.notePointerScreen(root.screenName);
+            else
+                MonitorService.clearPointerScreen();
+
+        }
+        onPointChanged: {
+            if (hovered)
+                MonitorService.notePointerScreen(root.screenName);
+
+        }
+    }
 
     ConvexShape {
         anchors.top: parent.top
@@ -51,6 +84,10 @@ Item {
         height: root.baseBarHeight
         mainPanelWidget: root.mainPanelWidget
         notificationService: root.notificationService
+        hostScreen: root.hostScreen
+        notifHost: root.notifHost
+        notifOwner: root.notifOwner
+        osdHost: root.osdHost
         sidePadding: 36
         mainBar: root
         contentMargin: Constants.sizeXs
@@ -63,6 +100,11 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         notificationService: root.notificationService
         mainBar: root
+        hostScreen: root.hostScreen
+        notifHost: root.notifHost
+        notifOwner: root.notifOwner
+        osdHost: root.osdHost
+        screenName: root.screenName
         extraPadding: Constants.size3Xl
     }
 
@@ -76,6 +118,10 @@ Item {
         sidePadding: 36
         mainBar: root
         contentMargin: Constants.sizeXs
+        hostScreen: root.hostScreen
+        notifHost: root.notifHost
+        notifOwner: root.notifOwner
+        osdHost: root.osdHost
         controlCenterWidget: root.controlCenterWidget
         notificationsCenterWidget: root.notificationsCenterWidget
     }
