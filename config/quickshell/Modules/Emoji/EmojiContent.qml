@@ -30,9 +30,53 @@ Item {
         if (query === "")
             return root.allEmojis;
 
-        return root.allEmojis.filter(function (emoji) {
-            return emoji.name.toLowerCase().indexOf(query) !== -1;
-        });
+        // Every whitespace-separated token must match the name or one of the
+        // optional keywords (flag codes / common country aliases). Exact and
+        // prefix matches rank first, so "usa" puts the US flag before
+        // unrelated substrings such as "Jerusalem".
+        const tokens = query.split(/\s+/).filter(t => t !== "");
+        let scored = [];
+        for (let i = 0; i < root.allEmojis.length; i++) {
+            const emoji = root.allEmojis[i];
+            const name = (emoji.name || "").toLowerCase();
+            const keywords = emoji.keywords ? emoji.keywords.map(k => k.toLowerCase()) : [];
+            let matched = true;
+            let score = 3;
+            for (let t = 0; t < tokens.length; t++) {
+                const token = tokens[t];
+                let tokenScore = -1;
+                if (name === token)
+                    tokenScore = 0;
+                else if (name.startsWith(token))
+                    tokenScore = 1;
+                else if (name.indexOf(token) !== -1)
+                    tokenScore = 2;
+
+                for (let k = 0; k < keywords.length; k++) {
+                    const kw = keywords[k];
+                    if (kw === token)
+                        tokenScore = 0;
+                    else if (kw.startsWith(token) && (tokenScore === -1 || tokenScore > 1))
+                        tokenScore = 1;
+                    else if (kw.indexOf(token) !== -1 && tokenScore === -1)
+                        tokenScore = 3;
+
+                }
+                if (tokenScore === -1) {
+                    matched = false;
+                    break;
+                }
+                score = Math.min(score, tokenScore);
+            }
+            if (matched)
+                scored.push({
+                "emoji": emoji,
+                "score": score,
+                "order": i
+            });
+        }
+        scored.sort((a, b) => a.score !== b.score ? a.score - b.score : a.order - b.order);
+        return scored.map(item => item.emoji);
     }
     property int selectedIndex: -1
     readonly property bool hasSelection: selectedIndex >= 0 && selectedIndex < root.filtered.length
