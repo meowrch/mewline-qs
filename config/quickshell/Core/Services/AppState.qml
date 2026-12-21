@@ -10,6 +10,18 @@ Item {
 
     property string activeWidget: ""
     property var activeWidgetsList: []
+    // Screen that renders the shared menu state. Bars exist on every screen
+    // (MonitorService.barScreens) but only this one may show popups: a bar
+    // click stamps its screen, keybinds follow the focused monitor. While no
+    // menu is open the value follows the focused monitor, so the next
+    // keybind-opened menu lands on the screen the user is working on.
+    property string _menuScreenName: ""
+    readonly property string activeScreenName: {
+        if (_menuScreenName !== "")
+            return MonitorService.menuScreenFor(_menuScreenName);
+
+        return MonitorService.menuScreenFor(MonitorService.focusedScreenName);
+    }
     readonly property bool isFocusWidgetOpen: focusWidgets.some(id => isWidgetOpen(id))
     property int pendingSettingsTab: -1
     property bool socketsCleaned: true
@@ -248,6 +260,8 @@ Item {
         }
         if (activeWidget === widgetId)
             activeWidget = "";
+        if (activeWidgetsList.length === 0 && activeWidget === "")
+            _menuScreenName = "";
 
     }
 
@@ -256,11 +270,23 @@ Item {
         activeTrayItemPinned = false;
         activeWidgetsList = [];
         activeWidget = "";
+        barMenuFocusItem = null;
+        _menuScreenName = "";
     }
 
     function openWidgetInternal(widgetId) {
         if (!widgetId || isStandaloneWindow(widgetId))
             return ;
+
+        // Route the menu to the screen the interaction happened on: a click
+        // wins over the keyboard focus, otherwise the focused monitor is
+        // used. Reassigning the property re-renders the other screens' bars
+        // with the menu closed and this one with it open.
+        const pointerScreen = MonitorService.takePointerScreen();
+        const target = pointerScreen !== "" ? pointerScreen : MonitorService.focusedScreenName;
+        const resolved = MonitorService.menuScreenFor(target);
+        if (resolved !== "")
+            _menuScreenName = resolved;
 
         // Opening a tray widget by index (IPC/keybind) has no item reference
         // yet. Pin the current item so closing its application also closes

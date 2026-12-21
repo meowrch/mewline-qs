@@ -13,6 +13,11 @@ Rectangle {
     property var controlCenterWidget: null
     property var notificationsCenterWidget: null
     property var notificationService: null
+    // False on screens that mirror the bar strip without hosting menus.
+    property bool hostScreen: true
+    property bool notifHost: true
+    property bool notifOwner: true
+    property bool osdHost: true
     property QtObject mainBar: null
     property real sidePadding: Constants.size3Xl
     property real contentMargin: Constants.sizeLg

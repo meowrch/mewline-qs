@@ -153,89 +153,21 @@ ShellRoot {
         }
     }
 
-    PanelWindow {
-        id: barSurface
+    // One bar stack per screen. The model stays the full screen list so the
+    // layer surfaces are created once at startup and never torn down when
+    // the bar monitor selection changes; BarScreen decides internally whether
+    // its bar is enabled.
+    Variants {
+        id: barVariants
 
-        readonly property int barHeight: BarStyleConfig.barHeight(SettingsService.barStyle)
-        readonly property int barMarginTop: BarStyleConfig.barMarginTop(SettingsService.barStyle)
-        readonly property int barMarginSide: BarStyleConfig.barMarginSide(SettingsService.barStyle)
-
-        // Metrics-only surface. exclusionMode/exclusiveZone are
-        // ProxyWindowBase properties and work on Wayland and X11 alike.
-        // Game Mode has its own bar and exclusive zone. This metrics-only
-        // surface must not reserve space on top of the gaming bar.
-        exclusionMode: root.isGaming ? ExclusionMode.Ignore : ExclusionMode.Auto
-        color: "transparent"
-        focusable: false
-        implicitHeight: !SettingsService.settingsLoaded ? 0 : (barMarginTop + barHeight)
-        visible: SettingsService.settingsLoaded
-
-        anchors {
-            top: true
-            left: true
-            right: true
-        }
-
-        mask: Region {
-        }
-
-    }
-
-    PanelWindow {
-        id: gamingBarSurface
-
-        exclusiveZone: root.isGaming ? Constants.gamingBarHeight : 0
-        color: root.isGaming ? Theme.bg : "transparent"
-        focusable: false
-        implicitHeight: Constants.gamingBarHeight
-        visible: SettingsService.settingsLoaded
-
-        anchors {
-            top: true
-            left: true
-            right: true
-        }
-
-        GamingBar {
-            anchors.fill: parent
-            notificationService: globalNotificationService
-            visible: root.isGaming
-            enabled: root.isGaming
-        }
-
-        mask: Region {
-            Region {
-                x: 0
-                y: 0
-                width: root.isGaming ? gamingBarSurface.width : 0
-                height: root.isGaming ? Constants.gamingBarHeight : 0
+        model: Quickshell.screens
+        delegate: Component {
+            BarScreen {
+                notificationService: globalNotificationService
             }
 
         }
 
-    }
-
-    // Both bar windows stay mapped while the shell runs. WlrLayershell destroys
-    // its backing window when it becomes invisible, and Quickshell/Qt can crash
-    // while tearing that window down, so style switches must not hide them.
-    // Each window deactivates itself through its mask/content instead.
-    BarOverlayWindow {
-        notificationService: globalNotificationService
-        barSurface: barSurface
-        visible: SettingsService.settingsLoaded
-    }
-
-    ConvexDesktop {
-        id: convexDesktopSurface
-
-        notificationService: globalNotificationService
-        visible: SettingsService.settingsLoaded
-    }
-
-    GamingOverlay {
-        id: gamingOverlaySurface
-
-        notificationService: globalNotificationService
     }
 
     ShellModules {

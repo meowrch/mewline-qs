@@ -11,6 +11,9 @@ Rectangle {
     property string label: ""
     property string subtitle: ""
     property bool hasMenu: false
+    // When true the text half opens the submenu even while the tile is off
+    // (used by Wi-Fi: its network page also hosts the Ethernet tab).
+    property bool menuWhenInactive: false
 
     signal clicked()
     signal menuClicked()
@@ -124,7 +127,7 @@ Rectangle {
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
                 onClicked: {
-                    if (root.hasMenu && root.isActive)
+                    if (root.hasMenu && (root.isActive || root.menuWhenInactive))
                         root.menuClicked();
                     else
                         root.clicked();
@@ -139,8 +142,8 @@ Rectangle {
         id: fullTileMouseArea
 
         anchors.fill: parent
-        visible: !root.isActive
-        enabled: !root.isActive
+        visible: !root.isActive && !root.menuWhenInactive
+        enabled: !root.isActive && !root.menuWhenInactive
         cursorShape: Qt.PointingHandCursor
         hoverEnabled: true
         onClicked: root.clicked()

@@ -40,6 +40,17 @@ Item {
     property string deviceBatteryPosition: "left"
     property string deviceBatteryDisplayMode: "auto"
     property bool deviceBatteryUseBatteryHub: true
+    // Which screens carry the shell/bar: "all" (default), "focused" (a single
+    // bar that follows monitor focus) or "list" (barMonitorsList by name).
+    property string barMonitorsMode: "all"
+    property var barMonitorsList: []
+    // Where notification popups appear: "all" shell monitors (default),
+    // "focused" monitor, or "list" (notificationMonitorsList by name).
+    property string notificationMonitorsMode: "all"
+    property var notificationMonitorsList: []
+    // Where the on-screen display (volume, brightness, caps lock, ...) appears.
+    property string osdMonitorsMode: "focused"
+    property var osdMonitorsList: []
     // Folder scanned by the wallpaper selector / shuffle. Changed from the
     // wallpaper settings page; absolute paths are preferred, "~" is expanded
     // by resolveWallpaperFolder() before it reaches any command.
@@ -230,6 +241,36 @@ Item {
             saveSettings();
 
     }
+    onBarMonitorsModeChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
+    onBarMonitorsListChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
+    onNotificationMonitorsModeChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
+    onNotificationMonitorsListChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
+    onOsdMonitorsModeChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
+    onOsdMonitorsListChanged: {
+        if (settingsLoaded)
+            saveSettings();
+
+    }
 
     // Wallpaper preferences live on HyprlandService and the UI writes them
     // there directly, so without this watcher they would never reach the
@@ -341,7 +382,13 @@ Item {
                 "trayDisplayMode": settingsService.trayDisplayMode,
                 "deviceBatteryPosition": settingsService.deviceBatteryPosition,
                 "deviceBatteryDisplayMode": settingsService.deviceBatteryDisplayMode,
-                "deviceBatteryUseBatteryHub": settingsService.deviceBatteryUseBatteryHub
+                "deviceBatteryUseBatteryHub": settingsService.deviceBatteryUseBatteryHub,
+                "barMonitorsMode": settingsService.barMonitorsMode,
+                "barMonitorsList": settingsService.barMonitorsList,
+                "notificationMonitorsMode": settingsService.notificationMonitorsMode,
+                "notificationMonitorsList": settingsService.notificationMonitorsList,
+                "osdMonitorsMode": settingsService.osdMonitorsMode,
+                "osdMonitorsList": settingsService.osdMonitorsList
             };
             // SDDM only reads fontFamily from its preferences file, so credentials
             // are never written to /var/tmp (it is world readable and persists
@@ -507,6 +554,18 @@ fi"];
                             settingsService.deviceBatteryDisplayMode = prefs.deviceBatteryDisplayMode;
                         if (typeof prefs.deviceBatteryUseBatteryHub === "boolean")
                             settingsService.deviceBatteryUseBatteryHub = prefs.deviceBatteryUseBatteryHub;
+                        if (["all", "focused", "list"].indexOf(prefs.barMonitorsMode) !== -1)
+                            settingsService.barMonitorsMode = prefs.barMonitorsMode;
+                        if (Array.isArray(prefs.barMonitorsList))
+                            settingsService.barMonitorsList = prefs.barMonitorsList;
+                        if (["all", "focused", "list"].indexOf(prefs.notificationMonitorsMode) !== -1)
+                            settingsService.notificationMonitorsMode = prefs.notificationMonitorsMode;
+                        if (Array.isArray(prefs.notificationMonitorsList))
+                            settingsService.notificationMonitorsList = prefs.notificationMonitorsList;
+                        if (["all", "focused", "list"].indexOf(prefs.osdMonitorsMode) !== -1)
+                            settingsService.osdMonitorsMode = prefs.osdMonitorsMode;
+                        if (Array.isArray(prefs.osdMonitorsList))
+                            settingsService.osdMonitorsList = prefs.osdMonitorsList;
 
                     } catch (e) {
                         console.error("Error loading settings: " + e);

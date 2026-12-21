@@ -35,6 +35,10 @@ Item {
     // Name of the focused desktop ("3").
     property string focusedDesktop: ""
 
+    // Name of the monitor holding the focused desktop ("" until the first
+    // report line).
+    property string focusedMonitor: ""
+
     // The focused node is fullscreen (report T tag).
     property bool focusedFullscreen: false
 
@@ -148,12 +152,21 @@ Item {
             // fullscreen state comes from the debounced query below.
         }
         let flat = [];
-        for (let m = 0; m < monitorsArr.length; m++)
+        let focusedMon = "";
+        for (let m = 0; m < monitorsArr.length; m++) {
+            // Exactly one monitor is marked focused in a live report line.
+            if (monitorsArr[m].focused)
+                focusedMon = monitorsArr[m].name;
+
             for (let d = 0; d < monitorsArr[m].desktops.length; d++)
                 flat.push(monitorsArr[m].desktops[d]);
+        }
 
         root.workspaces = flat;
         root.focusedDesktop = focusedWs;
+        if (focusedMon !== "")
+            root.focusedMonitor = focusedMon;
+
         fullscreenCheckDebounce.restart();
     }
 
@@ -195,7 +208,7 @@ Item {
     Process {
         id: initialRefreshProc
 
-        command: ["sh", "-c", "echo \"$(bspc query -D --names 2>/dev/null)\"; echo -n \"|$(bspc query -D -d .occupied --names 2>/dev/null)\"; echo -n \"|$(bspc query -D -d focused --names 2>/dev/null)\"; echo -n \"|\"; bspc query -T -n focused 2>/dev/null"]
+        command: ["sh", "-c", "echo \"$(bspc query -D --names 2>/dev/null)\"; echo -n \"|$(bspc query -D -d .occupied --names 2>/dev/null)\"; echo -n \"|$(bspc query -D -d focused --names 2>/dev/null)\"; echo -n \"|$(bspc query -M -m focused --names 2>/dev/null)\"; echo -n \"|\"; bspc query -T -n focused 2>/dev/null"]
         stdout: StdioCollector {
             id: initialOutput
 
@@ -217,6 +230,7 @@ Item {
                         occupied[n] = true;
                 });
                 const focusedName = sections[2].trim();
+                const focusedMon = (sections[3] || "").trim();
                 const out = [];
                 for (let i = 0; i < names.length; i++) {
                     out.push({
@@ -230,6 +244,9 @@ Item {
                     root.workspaces = out;
                     root.focusedDesktop = focusedName;
                 }
+                if (focusedMon !== "")
+                    root.focusedMonitor = focusedMon;
+
                 fullscreenCheckDebounce.restart();
             }
         }

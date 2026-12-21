@@ -115,4 +115,52 @@ AppContainer {
 
     }
 
+
+    AppGroup {
+        title: "Monitors"
+        icon: "monitor"
+
+        SettingSegmented {
+            label: "Shell Screens"
+            description: "All monitors, one bar that follows the focused monitor, or a custom list"
+            currentValue: SettingsService.barMonitorsMode
+            model: [{text: "All", value: "all"}, {text: "Focused", value: "focused"}, {text: "Custom", value: "list"}]
+            onActivated: value => SettingsService.barMonitorsMode = value
+        }
+
+        MonitorPicker {
+            visible: SettingsService.barMonitorsMode === "list"
+            hint: "With nothing selected the bar falls back to the first monitor."
+            mode: "bar"
+        }
+
+        SettingSegmented {
+            label: "Notification Screens"
+            description: "Where notification popups appear (only shell screens qualify)"
+            currentValue: SettingsService.notificationMonitorsMode
+            model: [{text: "All", value: "all"}, {text: "Focused", value: "focused"}, {text: "Custom", value: "list"}]
+            onActivated: value => SettingsService.notificationMonitorsMode = value
+        }
+
+        MonitorPicker {
+            visible: SettingsService.notificationMonitorsMode === "list"
+            hint: "With nothing selected notifications appear on the first shell monitor."
+            mode: "notifications"
+        }
+
+        SettingSegmented {
+            label: "OSD Screens"
+            description: "Where volume, brightness and status popups appear"
+            currentValue: SettingsService.osdMonitorsMode
+            model: [{text: "All", value: "all"}, {text: "Focused", value: "focused"}, {text: "Custom", value: "list"}]
+            onActivated: value => SettingsService.osdMonitorsMode = value
+        }
+
+        MonitorPicker {
+            visible: SettingsService.osdMonitorsMode === "list"
+            hint: "With nothing selected the OSD appears on the first shell monitor."
+            mode: "osd"
+        }
+
+    }
 }

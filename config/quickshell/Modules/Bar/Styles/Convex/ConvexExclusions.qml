@@ -12,6 +12,8 @@ Item {
     property int bezelSize: Constants.sizeXs
     property bool isExiting: false
     property int dockInset: 0
+    // Screen whose edges these exclusive zones reserve (set by ConvexDesktop).
+    property var screenInfo: null
     readonly property bool isExclusionActive: !DisplayProfileService.gameModeActive && SettingsService.barConvexMode && !root.hasFullscreen && !root.isExiting
     readonly property int bottomInset: root.bezelSize + root.dockInset
 
@@ -22,6 +24,7 @@ Item {
 
         id: bottomExclusion
 
+        screen: root.screenInfo
         anchors.bottom: true
         anchors.left: true
         anchors.right: true
@@ -41,6 +44,7 @@ Item {
     PanelWindow {
         id: leftExclusion
 
+        screen: root.screenInfo
         anchors.top: true
         anchors.bottom: true
         anchors.left: true
@@ -58,6 +62,7 @@ Item {
     PanelWindow {
         id: rightExclusion
 
+        screen: root.screenInfo
         anchors.top: true
         anchors.bottom: true
         anchors.right: true

@@ -8,6 +8,10 @@ Item {
 
     required property var notificationService
     property string lockScope: "bar"
+    // Mirror layers (non-owner notification monitors) show the same popup but
+    // do not run timers or mutate the shared active list: the owner screen
+    // drives the notification lifecycle for all of them.
+    property bool isMirror: false
     property bool isExpandedOpen: false
     property bool isConvex: false
     property int flareW: 0
@@ -35,7 +39,7 @@ Item {
     property real remainingTimeRatio: 1
 
     function pruneActiveNotifications() {
-        if (_isPruning || !notificationService || !notificationService.activeList)
+        if (root.isMirror || _isPruning || !notificationService || !notificationService.activeList)
             return ;
 
         _isPruning = true;
@@ -91,12 +95,15 @@ Item {
     }
 
     function restartDisplayTimer() {
-        if (!root.isHovered)
+        if (!root.isHovered && !root.isMirror)
             displayTimer.restart();
 
     }
 
     onIsRemovingNotifChanged: {
+        if (root.isMirror)
+            return ;
+
         if (isRemovingNotif)
             removalFallbackTimer.restart();
         else
@@ -107,7 +114,9 @@ Item {
         if (isHovered) {
             unhoverDebounceTimer.stop();
             effectiveHover = true;
-            displayTimer.stop();
+            if (!root.isMirror)
+                displayTimer.stop();
+
             if (d)
                 d.lock(root.lockScope);
 
@@ -141,7 +150,9 @@ Item {
                     contentTransitionAnim.startTransition(true);
                 }
             }
-            if (!root.effectiveHover && !root.isHovered) {
+            if (root.isMirror) {
+                // Mirrors never own the lifecycle: no timers, no lock here.
+            } else if (!root.effectiveHover && !root.isHovered) {
                 root.remainingTimeRatio = 1;
                 displayTimer.restart();
             } else {
@@ -203,7 +214,7 @@ Item {
                 } else {
                     root.remainingTimeRatio = 1;
                 }
-                if (hasActiveNotifications && !isRemovingNotif && !isExpandedOpen)
+                if (hasActiveNotifications && !isRemovingNotif && !isExpandedOpen && !root.isMirror)
                     displayTimer.restart();
 
             }
@@ -219,8 +230,26 @@ Item {
     }
 
     Connections {
+        enabled: !root.isMirror
+
+        function onIsLockedChanged() {
+            let d = (activeSlot === "A" ? notifDataA : notifDataB) || currentNotifData;
+            if (d && !d.isLocked && hasActiveNotifications && !root.isRemovingNotif && !root.isExpandedOpen && !root.effectiveHover && !root.isHovered)
+                displayTimer.restart();
+
+        }
+
+        target: (activeSlot === "A" ? notifDataA : notifDataB) || currentNotifData
+    }
+
+    Connections {
         function onPopupChanged() {
             let d = (activeSlot === "A" ? notifDataA : notifDataB) || currentNotifData;
+            // Mirrors follow the owner: popup visibility and dismissal are
+            // driven by the shared notification data, not by this layer.
+            if (root.isMirror)
+                return ;
+
             if (d && !d.popup && !root.effectiveHover && !root.isHovered && !d.isLocked)
                 closeNotification();
 

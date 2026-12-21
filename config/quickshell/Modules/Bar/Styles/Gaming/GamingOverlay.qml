@@ -24,23 +24,31 @@ PanelWindow {
     id: root
 
     required property var notificationService
+    // Same contract as ConvexDesktop: only the active screen hosts menus.
+    property var screenInfo: null
+    property bool menuHost: true
+    property bool barEnabled: true
+    property bool notifHost: true
+    property bool notifOwner: true
+    property bool osdHost: true
     readonly property int barHeight: Constants.gamingBarHeight
     readonly property int widgetOffset: barHeight + 8
     readonly property int edgeSpacing: 8
     // The window stays mapped and only activates its content in Game Mode, so
     // entering/leaving the profile never destroys the layer surface.
-    readonly property bool isActive: DisplayProfileService.gameModeActive
-    readonly property bool isControlCenter: root.isActive && AppState.isWidgetOpen("controlCenter")
-    readonly property bool isNotificationsCenter: root.isActive && AppState.isWidgetOpen("notificationsCenter")
-    readonly property bool isDashboard: root.isActive && AppState.isWidgetOpen("dashboard")
-    readonly property bool isMusic: root.isActive && AppState.isWidgetOpen("music")
-    readonly property bool isCalendar: root.isActive && AppState.isWidgetOpen("calendar")
-    readonly property bool isSystemUsage: root.isActive && AppState.isWidgetOpen("systemUsage")
-    readonly property bool isLauncher: root.isActive && AppState.isWidgetOpen("launcher")
-    readonly property bool isClipboard: root.isActive && AppState.isWidgetOpen("clipboard")
-    readonly property bool isWallpaper: root.isActive && AppState.isWidgetOpen("wallpaper")
-    readonly property bool isPowerMenu: root.isActive && AppState.isWidgetOpen("powerMenu")
-    readonly property bool isTray: root.isActive && (AppState.activeWidget || "").startsWith("systemTray_")
+    readonly property bool isActive: DisplayProfileService.gameModeActive && root.barEnabled
+    // Menus are global state: gate them on the host screen.
+    readonly property bool isControlCenter: root.isActive && root.menuHost && AppState.isWidgetOpen("controlCenter")
+    readonly property bool isNotificationsCenter: root.isActive && root.menuHost && AppState.isWidgetOpen("notificationsCenter")
+    readonly property bool isDashboard: root.isActive && root.menuHost && AppState.isWidgetOpen("dashboard")
+    readonly property bool isMusic: root.isActive && root.menuHost && AppState.isWidgetOpen("music")
+    readonly property bool isCalendar: root.isActive && root.menuHost && AppState.isWidgetOpen("calendar")
+    readonly property bool isSystemUsage: root.isActive && root.menuHost && AppState.isWidgetOpen("systemUsage")
+    readonly property bool isLauncher: root.isActive && root.menuHost && AppState.isWidgetOpen("launcher")
+    readonly property bool isClipboard: root.isActive && root.menuHost && AppState.isWidgetOpen("clipboard")
+    readonly property bool isWallpaper: root.isActive && root.menuHost && AppState.isWidgetOpen("wallpaper")
+    readonly property bool isPowerMenu: root.isActive && root.menuHost && AppState.isWidgetOpen("powerMenu")
+    readonly property bool isTray: root.isActive && root.menuHost && (AppState.activeWidget || "").startsWith("systemTray_")
     readonly property bool hasAnyOpen: isControlCenter || isNotificationsCenter || isDashboard || isMusic || isCalendar || isSystemUsage || isLauncher || isClipboard || isWallpaper || isPowerMenu || isTray
     readonly property bool drawerNeedsFocus: isLauncher || isClipboard || isWallpaper || isPowerMenu
     readonly property bool niriAttachedMenuOpen: CompositorService.isNiri && hasAnyOpen && !drawerNeedsFocus
@@ -125,6 +133,7 @@ PanelWindow {
         focusTimer.restart();
     }
 
+    screen: root.screenInfo
     exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     // Use one keyboard-focus writer per platform.
@@ -169,7 +178,8 @@ PanelWindow {
         interval: 50
         repeat: false
         onTriggered: {
-            CompositorService.activateWindowByTitle("mewline-gaming");
+            const screen = root.screenInfo ? root.screenInfo.name : "";
+            CompositorService.activateWindowByTitle(screen !== "" ? "mewline-gaming-" + screen : "mewline-gaming");
         }
     }
     visible: SettingsService.settingsLoaded

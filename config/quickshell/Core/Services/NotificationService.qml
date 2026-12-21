@@ -115,7 +115,20 @@ Item {
         onTriggered: root.saveHistoryIfChanged()
     }
 
-    Component.onCompleted: historyFile.reload()
+    // meowrch's Hyprland autostart launches swaync, but this shell registers
+    // its own org.freedesktop.Notifications server. Stop the other daemons at
+    // startup (same list the old Python mewline intercepted): Quickshell
+    // re-attempts its D-Bus registration as soon as the holder unregisters.
+    Process {
+        id: killDaemonsProc
+
+        command: ["sh", "-c", "for d in swaync dunst mako xfce4-notifyd notify-osd wxWidgets-notify; do pkill -x \"$d\" 2>/dev/null; done; true"]
+    }
+
+    Component.onCompleted: {
+        historyFile.reload();
+        killDaemonsProc.running = true;
+    }
 
     function pruneActiveNotifications() {
         let maxCount = 1;

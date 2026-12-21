@@ -9,18 +9,23 @@ Item {
 
     // Reuses the ControlCenter helper scripts as the single source of truth
     // for NM/Bluez state so the bar and the control center tiles always
-    // agree. Polling only (no long-running processes): wifi.py status and
-    // bluetooth.py status are one-shot commands.
+    // agree. Polling only (no long-running processes): wifi.py status,
+    // ethernet.py status and bluetooth.py status are one-shot commands.
     property bool wifiEnabled: false
     property bool wifiConnected: false
     property string wifiSsid: ""
     property bool ethernetConnected: false
+    property string ethernetDevice: ""
+    property string ethernetConnection: ""
+    property var ethernetDevices: []
     property bool bluetoothPowered: false
     property bool bluetoothConnected: false
     property string bluetoothDeviceName: ""
 
+    readonly property bool ethernetAvailable: ethernetDevices.length > 0
     readonly property bool networkConnected: wifiConnected || ethernetConnected
-    readonly property string wifiIcon: networkConnected ? "wifi" : "wifi-off"
+    readonly property string wifiIcon: wifiConnected ? "wifi" : "wifi-off"
+    readonly property string ethernetIcon: ethernetConnected ? "ethernet" : "ethernet-off"
     readonly property string bluetoothIcon: bluetoothPowered ? "bluetooth" : "bluetooth-off"
 
     function refresh() {
@@ -69,20 +74,29 @@ Item {
     Process {
         id: ethProc
 
-        command: ["sh", "-c", "nmcli -t -f TYPE,STATE device 2>/dev/null"]
+        command: ["python3", Quickshell.shellDir + "/Modules/ControlCenter/scripts/ethernet.py", "status"]
 
         stdout: StdioCollector {
             onStreamFinished: {
-                let connected = false;
-                let lines = text.split("\n");
-                for (let i = 0; i < lines.length; i++) {
-                    // terse format: TYPE:STATE:CONNECTION
-                    let parts = lines[i].trim().split(":");
-                    if (parts.length >= 2 && parts[0] === "ethernet" && parts[1] === "connected")
-                        connected = true;
+                if (!text || text.trim() === "")
+                    return ;
 
+                try {
+                    let st = JSON.parse(text.trim());
+                    const devices = Array.isArray(st.devices) ? st.devices : [];
+                    connectivityService.ethernetDevices = devices;
+                    connectivityService.ethernetConnected = st.connected === true;
+                    connectivityService.ethernetDevice = st.connected_device || "";
+                    let connection = "";
+                    for (let i = 0; i < devices.length; i++) {
+                        if (devices[i].device === connectivityService.ethernetDevice) {
+                            connection = devices[i].connection || "";
+                            break;
+                        }
+                    }
+                    connectivityService.ethernetConnection = connection;
+                } catch (e) {
                 }
-                connectivityService.ethernetConnected = connected;
             }
         }
 
