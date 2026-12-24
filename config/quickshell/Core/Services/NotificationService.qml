@@ -423,6 +423,23 @@ Item {
 
             }
         }
+        root.syncExternalDnd();
+    }
+
+    // The session may also run swaync or dunst as the real notification
+    // server. Mirroring the DND bit there keeps the toggle effective and the
+    // state identical no matter which daemon shows the popups.
+    function syncExternalDnd() {
+        let value = root.dndEnabled;
+        externalDndProc.command = ["sh", "-c",
+            "if command -v swaync-client >/dev/null 2>&1; then timeout 2 swaync-client -sw " + (value ? "-dn" : "-df") + " >/dev/null 2>&1; fi; " +
+            "if command -v dunstctl >/dev/null 2>&1; then timeout 2 dunstctl set-paused " + (value ? "true" : "false") + " >/dev/null 2>&1; fi; true"];
+        externalDndProc.running = false;
+        externalDndProc.running = true;
+    }
+
+    Process {
+        id: externalDndProc
     }
 
     Component {
